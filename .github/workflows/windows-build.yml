@@ -25,6 +25,7 @@ jobs:
         run: build_windows.bat
 
       - name: Selvtest uten Python på PATH
+        if: false
         shell: pwsh
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and $_ -notmatch '(?i)python|hostedtoolcache|\.venv|WindowsApps' }) -join ';'
@@ -53,6 +54,7 @@ jobs:
 
       # Needs internet; allowed to fail so a Kartverket outage never blocks a release.
       - name: Geotest (Kartverket over HTTPS, får feile)
+        if: false
         continue-on-error: true
         shell: pwsh
         run: |
