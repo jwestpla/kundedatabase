@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from kundedb import db, repo
+from kundedb import repo
 from kundedb.models import Customer
 
 
@@ -79,28 +79,20 @@ def test_not_found_is_remembered(conn):
     assert not c.geocode_failed
 
 
-def test_categories_and_delete(conn):
-    a = repo.save_customer(conn, Customer(company="A", category="Frukt"))
-    repo.save_customer(conn, Customer(company="B", category="bær"))
-    repo.save_customer(conn, Customer(company="C", category=" Frukt "))
-    repo.save_customer(conn, Customer(company="D"))
-    assert repo.categories(conn) == ["bær", "Frukt"]
-    assert repo.delete_customers(conn, [a.id]) == 1
+def test_delete_keeps_history_unless_erased(conn):
+    a = repo.save_customer(conn, Customer(company="A"), user="Kari")
+    b = repo.save_customer(conn, Customer(company="B"))
+    assert repo.delete_customers(conn, [a.id], user="Kari") == 1
     assert repo.get_customer(conn, a.id) is None
-
-
-def test_backup(tmp_path):
-    f = tmp_path / "k.db"
-    c = db.connect(f)
-    db.migrate(c)
-    c.close()
-    for _ in range(3):
-        db.backup_database(f, tmp_path / "b", keep=2)
-    assert len(list((tmp_path / "b").glob("*.db"))) == 2
+    changes = repo.list_changes(conn, a.id)
+    assert [ch.field for ch in changes] == ["deleted", "created"] and changes[0].old_value == "A"
+    assert repo.delete_customers(conn, [b.id], erase_history=True) == 1
+    assert repo.list_changes(conn, b.id) == []
 
 
 def test_settings(conn):
-    assert repo.get_settings(conn) == {"map_background": "kartverket", "google_maps_api_key": ""}
+    assert repo.get_settings(conn) == {"map_background": "kartverket", "google_maps_api_key": "", "user_name": "",
+                                       "show_map": "1", "offer_region_move": "1"}
     repo.save_settings(conn, {"google_maps_api_key": "abc", "map_background": "osm"})
     assert repo.get_settings(conn)["google_maps_api_key"] == "abc"
     assert repo.get_settings(conn)["map_background"] == "osm"

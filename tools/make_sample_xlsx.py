@@ -14,6 +14,7 @@ The file deliberately contains edge cases:
 - empty fields, a row without Firma and Fullt navn, an invalid e-mail
 - two rows for the same customer (merge on import), and a row without Firma (private person)
 - Frukt written in different ways ("Plommer og kirsebær", "Pære/Plomme", "Moreller") and an unknown fruit
+- Kategori (= status) with odd case/spacing and an unknown one, and Firma ending with ", <region>" (v0.2)
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from kundedb.models import FIELD_LABELS  # noqa: E402
+from kundedb.excel_io import STANDARD_LABELS  # noqa: E402
 
 FIRST = ["Kari", "Ola", "Ingrid", "Per", "Marit", "Lars", "Sigrid", "Nils", "Astrid", "Jon", "Liv", "Knut",
          "Solveig", "Arne", "Hilde", "Odd", "Randi", "Tor", "Berit", "Eirik"]
@@ -35,7 +36,9 @@ LAST = ["Testesen", "Prøvestad", "Eksempelsen", "Fiktivdal", "Oppdiktet", "Demo
 FARM = ["Nordre", "Søndre", "Øvre", "Nedre", "Vestre", "Austre", ""]
 FARM_NAME = ["Testgard", "Prøvehaug", "Demolia", "Fiktivbakken", "Eksempelvoll", "Oppdiktmo", "Liksomtun"]
 SUFFIX = [" AS", " DA", " ANS", "", "", " Gårdsdrift", " Frukt og bær"]
-CATEGORIES = ["Frukt", "Bær", "Grønnsaker", "Korn", "Melk", "frukt ", "Frukt og bær", ""]
+CATEGORIES = ["Medlem", "Medlem", "Medlem", "medlem ", "Støttemedlem", "Utmeldt medlem", "Rådgivningsenhet",
+              "Prøvemedlem", ""]
+REGIONS = [", Østafjells", ", Østafjells", ", R-Rogaland", ", Vestlandet", "", ""]
 STREETS = ["Testvegen", "Prøvebakken", "Demolia", "Eksempelgata", "Fiktivvegen", "Oppdiktstien"]
 # (postnummer, sted, kommunenr): real places
 PLACES = [("0150", "Oslo", "0301"), ("1430", "Ås", "3218"), ("6887", "Lærdal", "4642"),
@@ -85,7 +88,7 @@ def make_rows(count: int, seed: int = 42) -> list[list]:
     for i in range(count):
         first, last = rng.choice(FIRST), rng.choice(LAST)
         postcode, place, knr = rng.choice(PLACES)
-        company = f"{rng.choice(FARM)} {rng.choice(FARM_NAME)}{rng.choice(SUFFIX)}".strip()
+        company = f"{rng.choice(FARM)} {rng.choice(FARM_NAME)}{rng.choice(SUFFIX)}".strip() + rng.choice(REGIONS)
         org = org_nr(rng)
         key = str(org).replace(" ", "") if org else None
         if key in used_org:  # keep Org.nr unique apart from the deliberate duplicate below
@@ -108,17 +111,17 @@ def make_rows(count: int, seed: int = 42) -> list[list]:
         ])
     # Deliberate edge cases
     rows += [
-        ["Feilnummer AS", "Ås", "Bær", "Ole Feilsen", "ole@example.com", "Testvegen 1", 1430, "899999990",
+        ["Feilnummer AS", "Ås", "Medlem", "Ole Feilsen", "ole@example.com", "Testvegen 1", 1430, "899999990",
          "12/3", 3218, 91234567],  # wrong mod11 check digit
-        ["Kortnummer DA", "Lærdal", "Frukt", "Kari Kortsen", "kari@example", "", "6887", "12345678",
+        ["Kortnummer DA", "Lærdal", "Støttemedlem", "Kari Kortsen", "kari@example", "", "6887", "12345678",
          "4642-17/2/0", "4642", ""],  # 8-digit org.nr, invalid e-mail
-        ["", "Oslo", "Grønnsaker", "Privat Person", "", "Eksempelgata 5", 150, None, "", 301, "912 34 567"],
+        ["", "Oslo", "Medlem", "Privat Person", "", "Eksempelgata 5", 150, None, "", 301, "912 34 567"],
         ["", "", "", "", "kun@epost.no", "", None, None, "", None, None],  # no Firma / Fullt navn: skipped
-        ["Dobbel Gård AS", "Bodø", "Melk", "Per Dobbel", "per@example.com", "Fiktivvegen 9", 8001, int(DUPLICATE_ORG),
+        ["Dobbel Gård AS", "Bodø", "Medlem", "Per Dobbel", "per@example.com", "Fiktivvegen 9", 8001, int(DUPLICATE_ORG),
          "45/6, 45/7; 46/1 og 47/2", 1804, 47123456],
-        ["Dobbel Gård AS", "Bodø", "Melk", "Per Dobbel", "", "", None, DUPLICATE_ORG, "", None,
+        ["Dobbel Gård AS", "Bodø", "Medlem", "Per Dobbel", "", "", None, DUPLICATE_ORG, "", None,
          "471 23 456"],  # same Org.nr: merges into the row above
-        ["Ugyldig Gnr", "Ottestad", "Korn", "Lars Rar", "lars@example.com", "", "2312", None, "tolv/tre", "3411",
+        ["Ugyldig Gnr", "Ottestad", "Utmeldt medlem", "Lars Rar", "lars@example.com", "", "2312", None, "tolv/tre", "3411",
          None],  # unreadable gnr/bnr
         ["Tom Rad Nesten", None, None, None, None, None, None, None, None, None, None],
     ]
@@ -146,7 +149,7 @@ def main() -> int:
     parser.add_argument("output", nargs="?", default=str(ROOT / "sample" / "kunder_test.xlsx"))
     parser.add_argument("--count", type=int, default=150)
     args = parser.parse_args()
-    assert len(HEADERS) == len(FIELD_LABELS)
+    assert len(HEADERS) == len(STANDARD_LABELS) + 1  # + Frukt
     path = write(Path(args.output), make_rows(args.count))
     print(f"Skrev {path} ({args.count} + 8 testrader)")
     return 0

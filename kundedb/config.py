@@ -16,7 +16,7 @@ from pathlib import Path
 
 APP_NAME = "Kundedatabase"
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-BACKUP_KEEP = 20
+BACKUP_KEEP = 10
 DATA_ENV = "KUNDEDB_DATA"
 
 
@@ -33,7 +33,7 @@ class Paths:
 
     @property
     def filters_file(self) -> Path:
-        """Named selection criteria (JSON)."""
+        """Named selection criteria of v0.1 (JSON); moved into the database at startup."""
         return self.data_dir / "utvalg.json"
 
 

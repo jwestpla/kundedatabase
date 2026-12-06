@@ -86,11 +86,12 @@ def normalize(c: Customer) -> Customer:
     values["postcode"] = pad4(values["postcode"])
     values["kommunenr"] = pad4(values["kommunenr"])
     values["org_nr"] = normalize_org_nr(values["org_nr"])
-    values["fruit"] = format_fruit(*split_fruit(values["fruit"]))
     props = parse_gnr_bnr(values["gnr_bnr"])
     gnr, bnr = (props[0].gnr, props[0].bnr) if props else (None, None)
     notes = c.notes.strip() if c.notes and c.notes.strip() else None
-    return replace(c, **values, gnr=gnr, bnr=bnr, notes=notes)
+    consent_date = cell_text(c.consent_date)
+    return replace(c, **values, gnr=gnr, bnr=bnr, notes=notes, consent_mailings=bool(c.consent_mailings),
+                   consent_date=consent_date, tag_ids=frozenset(c.tag_ids))
 
 
 # --- Fruit ----------------------------------------------------------------------------------------
@@ -124,8 +125,64 @@ def split_fruit(text: str | None) -> tuple[list[str], list[str]]:
     return [f for f in FRUITS if f in known], other
 
 
-def format_fruit(known: list[str], other: list[str] = ()) -> str | None:  # type: ignore[assignment]
-    return ", ".join([*known, *other]) or None
+def fruit_names(text: str | None) -> list[str]:
+    """Tag value names from a Frukt cell: known fruit by canonical name, other words with a capital first letter."""
+    known, other = split_fruit(text)
+    return [*known, *(o[:1].upper() + o[1:] for o in other)]
+
+
+_TAG_SPLIT = re.compile(r"[,;\n]")
+
+
+def split_tags(text: str | None) -> list[str]:
+    """Tag value names from an Excel cell: separated by comma, semicolon or new line ("og" is not a
+    separator here, since it is part of names like "Sogn og Fjordane"). Duplicates are dropped."""
+    out: list[str] = []
+    for part in _TAG_SPLIT.split(text or ""):
+        name = " ".join(part.split())
+        if name and name.casefold() not in {o.casefold() for o in out}:
+            out.append(name)
+    return out
+
+
+def parse_yes_no(text: str | None) -> bool | None:
+    """'Ja', 'x', '1', 'true' -> True; 'Nei', '0', 'false' -> False; empty or unknown -> None."""
+    key = (text or "").strip().casefold()
+    if key in {"ja", "j", "x", "1", "true", "yes", "y", "sant", "✓", "✔"}:
+        return True
+    if key in {"nei", "n", "0", "false", "no", "usant", "-"}:
+        return False
+    return None
+
+
+def parse_date(text: str | None) -> str | None:
+    """'24.11.2026', '24.11.26', '2026-11-24' (also an Excel date) -> '2026-11-24'; else None."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T].*)?", text)
+    if m:
+        y, mo, d = (int(g) for g in m.groups())
+    else:
+        m = re.fullmatch(r"(\d{1,2})[./](\d{1,2})[./](\d{2}|\d{4})", text)
+        if not m:
+            return None
+        d, mo, y = (int(g) for g in m.groups())
+        if y < 100:
+            y += 2000
+    try:
+        return date(y, mo, d).isoformat()
+    except ValueError:
+        return None
+
+
+def format_date(iso: str | None) -> str:
+    """'2026-11-24' or '2026-11-24T10:51:00' -> '24.11.2026'."""
+    if not iso:
+        return ""
+    day = iso.split("T", 1)[0]
+    y, m, d = (day.split("-") + ["", "", ""])[:3]
+    return f"{d}.{m}.{y}" if d else iso
 
 
 # --- Gnr / bnr ----------------------------------------------------------------------------------
@@ -201,10 +258,6 @@ def warnings(c: Customer) -> list[str]:
         out.append(f"Postnummer «{c.postcode}» skal ha 4 siffer.")
     if c.kommunenr and not is_four_digits(c.kommunenr):
         out.append(f"Kommunenr «{c.kommunenr}» skal ha 4 siffer.")
-    if c.fruit:
-        _known, other = split_fruit(c.fruit)
-        if other:
-            out.append(f"Frukt: ukjent «{', '.join(other)}» (kjente: {', '.join(FRUITS)}). Lagret som skrevet.")
     if c.gnr_bnr:
         props, bad = split_gnr_bnr(c.gnr_bnr)
         if bad:

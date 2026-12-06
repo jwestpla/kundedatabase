@@ -13,6 +13,9 @@ data/
 kart_*.html
 *.log
 utvalg.json
+utvalg.json.flyttet
+*.pdf
+Kundedata_*.json
 sample/
 
 # Build output

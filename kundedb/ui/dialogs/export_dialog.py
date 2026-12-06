@@ -7,14 +7,14 @@ from datetime import date
 from tkinter import filedialog, messagebox, ttk
 from typing import TYPE_CHECKING
 
-from .. import excel_io
-from .widgets import GREY, grab, open_path, show_errors
+from ... import excel_io
+from ..widgets import GREY, grab, open_path, show_errors
 
 if TYPE_CHECKING:
-    from .main_window import MainWindow
+    from ..app_window import MainWindow
 
 CHECKED, VISIBLE, ALL = "checked", "visible", "all"
-FILE_LABEL = {CHECKED: "Kunder_valgte", VISIBLE: "Kunder_utvalg", ALL: "Kunder"}
+FILE_LABEL = {CHECKED: "Kunder_avkryssede", VISIBLE: "Kunder_utvalg", ALL: "Kunder"}
 
 
 class ExportDialog(tk.Toplevel):
@@ -24,7 +24,7 @@ class ExportDialog(tk.Toplevel):
         self.title("Eksporter til Excel")
         self.transient(app)
         self.resizable(False, False)
-        self.groups = {CHECKED: app.checked_customers(), VISIBLE: list(app.list.customers), ALL: list(app.customers)}
+        self.groups = {CHECKED: app.checked_customers(), VISIBLE: list(app.visible), ALL: list(app.customers)}
 
         body = ttk.Frame(self, padding=14)
         body.pack(fill="both", expand=True)
@@ -33,7 +33,7 @@ class ExportDialog(tk.Toplevel):
         if default is None:
             default = CHECKED if self.groups[CHECKED] else VISIBLE
         self.which = tk.StringVar(value=default)
-        labels = {CHECKED: "Valgte (☑)", VISIBLE: "Kundene som vises i listen nå (søk og filter)", ALL: "Alle kunder"}
+        labels = {CHECKED: "Avkryssede", VISIBLE: "Kundene i utvalget (listen til venstre)", ALL: "Alle kunder"}
         for key, label in labels.items():
             n = len(self.groups[key])
             b = ttk.Radiobutton(box, text=f"{label} – {n}", variable=self.which, value=key)
@@ -43,7 +43,8 @@ class ExportDialog(tk.Toplevel):
 
         cols = ttk.LabelFrame(body, text="Kolonner", padding=8)
         cols.pack(fill="x", pady=(10, 0))
-        ttk.Label(cols, text="De 11 vanlige kolonnene (samme som ved import) kommer alltid først.",
+        ttk.Label(cols, text="De 11 vanlige kolonnene (Kategori = status), en kolonne per taggkategori og samtykke "
+                            "kommer alltid med.", wraplength=460, justify="left",
                   foreground=GREY).pack(anchor="w")
         self.coordinates = tk.BooleanVar(value=True)
         self.notes = tk.BooleanVar(value=True)
@@ -74,7 +75,7 @@ class ExportDialog(tk.Toplevel):
             return
         try:
             path = excel_io.export_customers(name, sorted(customers, key=lambda c: c.display_name.casefold()),
-                                             coordinates=self.coordinates.get(), notes=self.notes.get())
+                                             self.app.lk, coordinates=self.coordinates.get(), notes=self.notes.get())
         except OSError as exc:
             show_errors(self, [f"Kunne ikke skrive filen (er den åpen i Excel?):\n{exc}"], "Eksport feilet")
             return

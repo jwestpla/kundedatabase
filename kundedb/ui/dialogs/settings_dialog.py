@@ -1,4 +1,4 @@
-"""Innstillinger: map background and the optional Google Maps API key (stored in the local database)."""
+"""Innstillinger → Kart og Google-nøkkel: map background and the optional Google Maps API key (stored in the local database)."""
 
 from __future__ import annotations
 
@@ -6,14 +6,14 @@ import sqlite3
 import tkinter as tk
 from tkinter import ttk
 
-from .. import repo
-from ..map_export import BACKGROUNDS
-from .widgets import GREY, EditDialog
+from ... import repo
+from ...map_export import BACKGROUNDS
+from ..widgets import GREY, EditDialog
 
 
 class SettingsDialog(EditDialog):
     def __init__(self, master, conn: sqlite3.Connection):
-        super().__init__(master, "Innstillinger")
+        super().__init__(master, "Kart og Google-nøkkel")
         self.conn = conn
         settings = repo.get_settings(conn)
         f = self.form
@@ -32,7 +32,8 @@ class SettingsDialog(EditDialog):
                         ).pack(side="left", padx=(6, 0))
         f.custom("google_maps_api_key", "Google Maps API-nøkkel", key_row)
         ttk.Label(self.extra, foreground=GREY, wraplength=520, justify="left", text=(
-            "Bakgrunnskartet gjelder kartet over utvalget (Leaflet). Begge kartlagene kan velges i kartet.\n\n"
+            "Bakgrunnskartet gjelder det store kartet i nettleseren (Leaflet). Begge kartlagene kan velges der. "
+            "Kartet i programvinduet bruker OpenStreetMap.\n\n"
             "API-nøkkel er valgfritt. Med nøkkel lages kartet med Google Maps i stedet for Leaflet. Nøkkelen "
             "skrives inn i kartfilen (HTML) som lagres i datamappen – del ikke den filen, og begrens nøkkelen "
             "til «Maps JavaScript API» med et lavt dagsforbruk i Google Cloud Console.")).pack(anchor="w")

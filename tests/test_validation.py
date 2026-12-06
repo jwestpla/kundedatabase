@@ -4,7 +4,7 @@ import pytest
 
 from kundedb.models import Customer
 from kundedb.validation import (
-    Matrikkel, cell_text, format_fruit, is_valid_email, is_valid_org_nr, normalize, pad4, parse_gnr_bnr, split_fruit,
+    Matrikkel, cell_text, fruit_names, is_valid_email, is_valid_org_nr, normalize, pad4, parse_gnr_bnr, split_fruit,
     split_gnr_bnr, warnings,
 )
 
@@ -117,9 +117,22 @@ def test_split_fruit(text, known, other):
     assert split_fruit(text) == (known, other)
 
 
-def test_fruit_normalized_and_warned():
-    c = normalize(Customer(company="x", fruit="plommer og EPLER"))
-    assert c.fruit == "Eple, Plomme"
-    assert normalize(Customer(company="x", fruit="  ")).fruit is None
-    assert format_fruit([], []) is None
-    assert any("ukjent «rips»" in w for w in warnings(normalize(Customer(company="x", fruit="eple, rips"))))
+def test_fruit_names_and_tags():
+    assert fruit_names("plommer og EPLER, rips") == ["Eple", "Plomme", "Rips"]
+    assert fruit_names("  ") == []
+
+
+def test_split_tags_keeps_og_inside_names():
+    from kundedb.validation import split_tags
+
+    assert split_tags("Sogn og Fjordane; Rogaland, rogaland") == ["Sogn og Fjordane", "Rogaland"]
+    assert split_tags(None) == []
+
+
+def test_yes_no_and_dates():
+    from kundedb.validation import format_date, parse_date, parse_yes_no
+
+    assert [parse_yes_no(t) for t in ("Ja", "x", "nei", "", "kanskje")] == [True, True, False, None, None]
+    assert parse_date("24.11.2026") == parse_date("2026-11-24") == parse_date("24.11.26") == "2026-11-24"
+    assert parse_date("31.02.2026") is None and parse_date("i går") is None
+    assert format_date("2026-11-24T10:00:00") == "24.11.2026"

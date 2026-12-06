@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from .geocode import google_maps_url
-from .models import Customer
+from .models import Customer, Lookups
 
 BACKGROUNDS: dict[str, str] = {"kartverket": "Kartverket topografisk kart", "osm": "OpenStreetMap"}
 TILES = {
@@ -31,11 +31,9 @@ LEAFLET_JS = ("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", "sha256-20nQCch
 LEAFLET_CSS = ("https://unpkg.com/leaflet@1.9.4/dist/leaflet.css", "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=")
 GOOGLE_JS = "https://maps.googleapis.com/maps/api/js"
 
-# Distinct colours, readable as pin fills; the first categories get the strongest ones.
-PALETTE = ("#1f77b4", "#d62728", "#2ca02c", "#ff7f0e", "#9467bd", "#8c564b", "#e377c2", "#17becf", "#bcbd22",
-           "#393b79", "#ad494a", "#637939")
-NO_CATEGORY = "Uten kategori"
-NO_CATEGORY_COLOUR = "#7f7f7f"
+# Pins are coloured by status (the status's text colour, editable under Innstillinger → Statuser og farger).
+NO_CATEGORY = "Uten status"
+NO_CATEGORY_COLOUR = "#9AA19C"
 MAP_FILE_PREFIX = "kart_"
 KEEP_MAP_FILES = 10
 
@@ -44,8 +42,8 @@ KEEP_MAP_FILES = 10
 class Pin:
     lat: float
     lon: float
-    category: str
-    fruit: str
+    category: str  # status name
+    tags: str      # "Frukt: Eple, Plomme · Region: Østafjells"
     colour: str
     title: str
     name: str
@@ -55,36 +53,30 @@ class Pin:
     google: str
 
 
-def _category(c: Customer) -> tuple[str, str]:
-    """(key for colouring, label). 'frukt ' and 'Frukt' share a colour."""
-    label = " ".join((c.category or "").split())
-    return (label.casefold(), label) if label else ("", NO_CATEGORY)
-
-
-def category_colours(customers: list[Customer]) -> dict[str, tuple[str, str]]:
-    """category key -> (label, colour), in alphabetical order; no category is grey and last."""
-    labels: dict[str, str] = {}
-    for c in customers:
-        key, label = _category(c)
-        labels.setdefault(key, label)
-    keys = sorted((k for k in labels if k), key=str.casefold)
-    result = {k: (labels[k], PALETTE[i % len(PALETTE)]) for i, k in enumerate(keys)}
-    if "" in labels:
+def category_colours(customers: list[Customer], lk: Lookups) -> dict[str, tuple[str, str]]:
+    """Legend: status key -> (label, colour), in status order; customers without a status are grey and last."""
+    used = {c.status_id if c.status_id in lk.status_by_id else None for c in customers}
+    result = {str(s.id): (s.name, s.fg) for s in lk.statuses if s.id in used}
+    if None in used:
         result[""] = (NO_CATEGORY, NO_CATEGORY_COLOUR)
     return result
 
 
-def build_pins(customers: list[Customer]) -> tuple[list[Pin], list[Customer], dict[str, tuple[str, str]]]:
+def tags_text(c: Customer, lk: Lookups) -> str:
+    return " · ".join(f"{cat.name}: {', '.join(v.name for v in vals)}" for cat, vals in lk.tags_by_category(c.tag_ids))
+
+
+def build_pins(customers: list[Customer], lk: Lookups) -> tuple[list[Pin], list[Customer], dict[str, tuple[str, str]]]:
     """Pins for customers with coordinates, the customers without, and the legend (key -> label, colour)."""
     with_coords = [c for c in customers if c.has_coordinates]
     missing = [c for c in customers if not c.has_coordinates]
-    legend = category_colours(with_coords)
+    legend = category_colours(with_coords, lk)
     pins = []
     for c in with_coords:
-        key, _label = _category(c)
+        key = str(c.status_id) if c.status_id in lk.status_by_id else ""
         label, colour = legend[key]
         town = " ".join(filter(None, (c.postcode, c.place)))
-        pins.append(Pin(lat=c.lat, lon=c.lon, category=label, fruit=c.fruit or "", colour=colour,  # type: ignore[arg-type]
+        pins.append(Pin(lat=c.lat, lon=c.lon, category=label, tags=tags_text(c, lk), colour=colour,  # type: ignore[arg-type]
                         title=c.company or c.full_name or "", name=c.full_name if c.company else "",  # type: ignore[arg-type]
                         phone=c.phone or "", email=c.email or "",
                         address=", ".join(filter(None, (c.address, town))), google=google_maps_url(c) or ""))
@@ -131,7 +123,7 @@ function popup(p) {
   for (const line of [p.name, p.address, p.phone ? 'Tlf. ' + p.phone : '']) if (line) d.appendChild(el('div', line));
   if (p.email) { const a = el('a', p.email); a.href = 'mailto:' + p.email; d.appendChild(el('div')).appendChild(a); }
   d.appendChild(el('div', p.category));
-  if (p.fruit) d.appendChild(el('div', 'Frukt: ' + p.fruit));
+  if (p.tags) d.appendChild(el('div', p.tags));
   if (p.google) { const a = el('a', 'Åpne i Google Maps'); a.href = p.google; a.target = '_blank';
     a.rel = 'noopener'; d.appendChild(a); }
   return d;
@@ -248,7 +240,7 @@ def kml(pins: list[Pin], legend: dict[str, tuple[str, str]], title: str = "Kunde
     ET.SubElement(doc, f"{{{ns}}}name").text = title
     style_ids = {}
     for i, (label, colour) in enumerate(legend.values()):
-        style_id = f"kategori{i}"
+        style_id = f"status{i}"
         style_ids[label] = style_id
         style = ET.SubElement(doc, f"{{{ns}}}Style", id=style_id)
         icon_style = ET.SubElement(style, f"{{{ns}}}IconStyle")
@@ -262,13 +254,12 @@ def kml(pins: list[Pin], legend: dict[str, tuple[str, str]], title: str = "Kunde
     for p in pins:
         mark = ET.SubElement(folders[p.category], f"{{{ns}}}Placemark")
         ET.SubElement(mark, f"{{{ns}}}name").text = p.title
-        lines = [p.name, p.address, f"Tlf. {p.phone}" if p.phone else "", p.email, p.category,
-                 f"Frukt: {p.fruit}" if p.fruit else ""]
+        lines = [p.name, p.address, f"Tlf. {p.phone}" if p.phone else "", p.email, p.category, p.tags]
         ET.SubElement(mark, f"{{{ns}}}description").text = "\n".join(line for line in lines if line)
         ET.SubElement(mark, f"{{{ns}}}styleUrl").text = f"#{style_ids[p.category]}"
         extended = ET.SubElement(mark, f"{{{ns}}}ExtendedData")
         for name, value in (("Fullt navn", p.name), ("Adresse", p.address), ("Telefon", p.phone),
-                            ("E-post", p.email), ("Kategori", p.category), ("Frukt", p.fruit)):
+                            ("E-post", p.email), ("Status", p.category), ("Tagger", p.tags)):
             data = ET.SubElement(extended, f"{{{ns}}}Data", name=name)
             ET.SubElement(data, f"{{{ns}}}value").text = value
         point = ET.SubElement(mark, f"{{{ns}}}Point")

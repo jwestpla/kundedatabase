@@ -1,75 +1,89 @@
 # Kundedatabase
 
-Customer register for an agricultural advisor (replaces an Excel sheet). Standalone app, styled and structured
-like Gjødselplan (github.com/jwestpla/gjodselplan, local copy ~/Documents/gjodselplan_test); no domain logic
-is shared. UI in Norwegian bokmål; code, comments and identifiers in English.
+Customer register for an agricultural advisor (replaces an Excel sheet). Standalone app, structured like
+Gjødselplan (github.com/jwestpla/gjodselplan, local copy ~/Documents/gjodselplan_test); no domain logic is
+shared. UI in Norwegian bokmål; code, comments and identifiers in English.
 
 ## Status
-- v0.1.0: all 9 spec features built: import, CRUD, list/detail, ☑ selection, criteria, geocoding,
-  Google Maps, selection map + KML, Excel export. The user approved the plan (stages A–E) on 2026-11-24.
-  Features 1–7 were built before the plan was approved, because the first paste of the spec was cut off.
-- Sharing: public repo jwestpla/kundedatabase, the same set-up as Gjødselplan. Download page docs/index.html on
-  GitHub Pages (main, /docs). Pushing a v* tag runs Windows-bygg and publishes a Release with
-  Kundedatabase-windows.zip (fixed asset name; the page links to releases/latest/download/...).
+- v0.2.0 (2026-12-06): KLANTpro-inspired features and layout "design D". The user approved the plan on 2026-12-06.
+  Statuses, tags, contact log, change history, consent, Kontroll, mailing lists, Kundekort PDF, GDPR export/delete,
+  saved selections in the DB, backup/restore, and an embedded map. Schema 4.
+- v0.1.0: import, CRUD, ☑ selection, criteria, geocoding, Google Maps, selection map + KML, Excel export, Frukt.
+- Sharing: public repo jwestpla/kundedatabase. Download page docs/index.html on GitHub Pages (main, /docs).
+  Pushing a v* tag runs Windows-bygg and publishes a Release with Kundedatabase-windows.zip (fixed asset name).
   The tag must match kundedb.__version__.
-- Frukt (fruit) column added on the user's request (migration 3, 2026-11-24).
-- Not verified: the Google Maps JS variant of the map (needs a real API key); the Windows build.
+- The user's real data: `data/` (28 customers, schema 3 when v0.2 was built) AND a packaged install in
+  %APPDATA%\Kundedatabase. Both migrate on the first v0.2 start (backup `*_for_v4.db` first). Never run the app on
+  `data/` during development: always set KUNDEDB_DATA to a scratch folder.
+- Verified: a local PyInstaller build (macOS) passes --selftest, including the map panel and the PDF.
+  Not verified: the Windows build of v0.2; the Google Maps JS map (needs a real API key); the UI by eye (no
+  screenshots allowed; layout checked with winfo_* only).
 
 ## Environment
-- `.venv` = python.org 3.11 (has tkinter) + openpyxl + pytest. Homebrew python3 has no `_tkinter`.
+- `.venv` = python.org 3.11 (has tkinter) + requirements.txt. Homebrew python3 has no `_tkinter`.
+  `.venv-build` = the exact build pins (requirements-build.txt) + PyInstaller; build/ and dist/ are gitignored.
 - `.venv/bin/python -m pytest`, `.venv/bin/python app.py [--selftest|--geotest]`.
-- Never commit customer data: `data/`, `*.db`, `*.xlsx`, `*.kml`, `kart_*.html`, `sample/` are gitignored.
-  Tests and development use FAKE data only: `tools/make_sample_xlsx.py` (synthetic mod11-valid org.nr starting
-  with 8, invented names; real postnummer/kommunenr so geocoding can be tried).
-- Never take screenshots of the whole screen (it can show the user's private windows). Check layout with
-  winfo_* geometry. Stub webbrowser/open_path/messagebox in UI scripts, so nothing opens on the user's screen.
+- Never commit customer data: `data/`, `*.db`, `*.xlsx`, `*.kml`, `*.pdf`, `kart_*.html`, `sample/`,
+  `Kundedata_*.json` are gitignored. Tests and development use FAKE data only: `tools/make_sample_xlsx.py`
+  (synthetic mod11-valid org.nr starting with 8, invented names, statuses with odd spelling, ", region" suffixes).
+- Never take screenshots of the whole screen. Check layout with winfo_* geometry; give probe windows
+  `attributes("-alpha", 0)`. Stub webbrowser/open_path/messagebox/filedialog in UI scripts.
 
 ## Architecture
-- `models.py`: `Customer`, `FIELD_LABELS` (= exact Excel headers, in Excel order; «Frukt» is the 12th, after the
-  user's original 11), `FRUITS` (Eple, Pære, Plomme, Kirsebær), `LIST_FIELDS`, `GEOCODE_SOURCES`.
-- `validation.py` (pure): cleaning (`cell_text`, `pad4`, `normalize`), gnr/bnr parsing, `warnings()`.
-  Validation only warns; nothing blocks saving.
-- `repo.py`: all SQL. `save_customer` normalises, clears auto coordinates when an address field changes
-  (keeps 'manuell'), and doesn't bump `updated` when nothing changed. `save_geocode` refuses stale results
-  (address changed meanwhile), manual coordinates (unless `replace_manual`), and never erases coordinates on
-  "not found".
-- `excel_io.py`: header detection (first 10 rows, `normalize_header` + aliases), import in one transaction,
-  export with text cells. `filters.py` (pure): search + criteria + named filters JSON.
-- `geocode.py`: `Geocoder` (network, injectable getter, `RateLimiter`), `google_maps_url`, `parse_coordinates`.
-- `map_export.py` (pure): pins + category colours, Leaflet HTML (Kartverket topo / OSM layers, Leaflet 1.9.4
-  with SRI), Google Maps JS HTML (AdvancedMarkerElement, when `google_maps_api_key` is set), KML. Data goes in as
-  JSON with `</` escaped, and popups are built with textContent (no innerHTML). Files: `<data>/export/kart_*.html`
-  (10 kept).
-- Settings: `setting` table (migration 2): `map_background` ('kartverket' | 'osm'), `google_maps_api_key`.
-- `ui/`: `export_dialog` (☑ / visible / all, optional coordinate and notes columns), `settings_dialog`;
-  `main_window` holds all customers in memory and the `checked` id set; `customer_list` (Treeview,
-  checkbox column #1), `detail_panel`, `customer_dialog`, `import_dialog`, `filter_panel`, `geocode_dialog`
-  (worker thread does network only; the main thread writes SQLite via a queue; cyclic GC off while it runs, as in
-  Gjødselplan).
-- Schema: migrations in `db.MIGRATIONS` (append only). Ask before changing the schema.
+- `models.py`: `Customer` (10 text fields + status_id, consent_mailings, consent_date, coordinates, notes;
+  `tag_ids` is not a column), `FIELD_LABELS` (Excel headers without Kategori), `Status`, `TagCategory`
+  (`quick_filter`, `role` 'fruit'/'region'), `TagValue`, `ContactType`, and `Lookups` (snapshot with name lookups).
+  Code refers to statuses/tags by id; names are for display and for reading Excel/legacy data.
+- `db.py`: connect (foreign_keys ON), `transaction()` (nests as SAVEPOINT), migrations (SQL text or a Python
+  function, each in one transaction; append only), `open_database` (backup labelled `for_v<N>` when a migration
+  is pending). `backup.py`: backups (keep 10 plain; `for_v*` never pruned), restore into the open connection
+  (backs up the current DB first, then migrates an older backup).
+- `repo.py`: customers + tags + change_log. `save_customer(conn, c, user=…)` normalises, writes tags, logs every
+  changed field (status/tag names as text snapshots; manual coordinates; not geocode results), clears auto
+  coordinates when an address field changes, doesn't bump `updated` when nothing changed.
+  `delete_customers(…, erase_history=False)`: keeps history + a 'deleted' row; GDPR erases history too.
+- `lookups.py`: statuses/tags CRUD, usage counts, merge (rewrites saved selections), Unicode-aware case-insensitive
+  name checks (SQLite NOCASE doesn't fold æøå). `contacts.py`: contact log. `selections.py`: saved selections (JSON
+  with ids) + one-time import of v0.1 `utvalg.json` (renamed `.json.flyttet`).
+- `filters.py` (pure): `Criterion` (text fields; `status`; `tag:<category_id>` with ids), `FilterSpec`,
+  `Selection` (status + quick criteria + advanced spec), `search_matches` (incl. status/tag names).
+- `checks.py` (Kontroll), `mailing.py` (BCC list: consent + valid address; phone list), `region.py` (", region"
+  suffix candidates), `pdf_card.py` (reportlab; one A4 page per customer, shrunk to fit), `gdpr.py`.
+- `excel_io.py`: standard 11 columns (Kategori = status name), one column per tag category, Samtykke e-post /
+  Samtykkedato, optional coordinates/notes. `read_sheet(…, lk=)` needs the lookups for tag columns.
+- `geocode.py` (unchanged + `route_url`), `map_export.py` (pins coloured by status fg colour).
+- UI (`ui/`, ttkbootstrap with a custom theme in `theme.py`; `enable_global_api()`; plain ttk.Button = calm
+  outline, `bootstyle="primary"` for the main action, `style="Danger.TButton"` for delete):
+  `app_window.MainWindow(tb.App)` holds all customers, `checked`, `current`, `selection`, `kontroll`;
+  `toolbar`, `selection_box`, `status_nav`, `customer_list` (Canvas, virtual rows, 44 px), `customer_card`
+  (read-only until F2; layouts map/wide/narrow), `map_panel` (SafeMapView subclass of TkinterMapView: 2 download
+  threads, PIL only in threads, Tk images on the main thread; markers removed without tkintermapview's
+  `marker.delete()` because it calls `canvas.update()`), `dialogs/`.
+- Threads: cyclic GC is disabled for the app's lifetime and run from the main thread every 5 s (Tk objects must
+  not be freed from worker threads). MainWindow.destroy cancels all `after` jobs at Tcl level (not after_cancel).
+- Schema 4 tables: statuses, tag_categories, tag_values, customer_tags, contact_types, contact_log, change_log
+  (no FK on customer_id), saved_selections; settings keys user_name, show_map, offer_region_move. Ask before
+  changing the schema.
 
 ## Decisions (where the spec was silent)
-- Merge: empty cells in the file never erase stored values; columns not in the file are untouched. The
+- Merge: empty cells never erase stored values; columns not in the file are untouched (also tag categories).
   Firma + Fullt navn fallback only matches customers without a different Org.nr. Ambiguous matches are row errors.
-  Replace = delete all, then the same merge (duplicate rows in the file become one customer).
-- "Hoppet over" in the summary = unchanged rows + rows without Firma and Fullt navn.
-- Org.nr is stored compacted to digits when it is only digits plus separators. Phone is stored as written.
-- Gnr og bnr: comma/semicolon/"og" separated; "12/3", "12/3/0", "12-3", "gnr 12 bnr 3", "4642-12/3" (kommunenr
-  in front). `gnr`/`bnr` columns hold the first one; geocoding tries each in turn.
-- Geocode fallback c): postnummer = median of up to 1000 address points (no official centroid API); without a
-  postnummer, Stedsnavn API (`knr` filter when Kommunenr is valid). Both are stored as source 'postnummer'.
-- A failed lookup is stored (geocode_date + geocode_note, no coordinates) so batches don't retry it. There is a
-  separate menu item for retrying these.
-- "X valgt av Y": Y = all customers. Velg alle treff / Legg treff til utvalg use criteria over all customers
-  (not limited by the quick search). Inverter works on visible rows only.
-- Frukt: several values, stored canonically as "Eple, Plomme" (FRUITS order). `validation.split_fruit` reads
-  plurals, "og"/"/"/";", moreller → Kirsebær and English names. Unknown words are kept as written, after the known
-  ones, with a warning. Filters treat it as a set (see filters.py docstring): en av = any of, er ikke = none of,
-  er lik = exactly, inneholder = has (or substring). An import without the column leaves stored fruit untouched.
-  The dialog has checkboxes plus an «annen frukt» entry.
-- Map and KML use the ☑ customers; with none checked, the app offers the visible list. Customers without
-  coordinates are listed in a warning before the map opens, and on the map itself.
-- "Gjeldende filtertreff" in the export dialog = the rows shown in the list (search + criteria when
-  "Vis bare treff" is on).
-- Entry point is `app.py` (Gjødselplan convention), not `main.py`.
-- Detail panel buttons sit at the top so they stay visible on a 1366×768 laptop at 125 % (Tk ≈ 1093×614).
+- Import: unknown Kategori → new status (reported). Firma ending ", <existing Region value>" → stripped + tag.
+  Tag cells split on comma/semicolon only ("og" is part of names like "Sogn og Fjordane"); Frukt keeps the
+  plural/alias parsing (`validation.fruit_names`).
+- Statuses keep the data's names ("Utmeldt medlem", "Rådgivningsenhet"). The four default statuses are seeded in
+  every DB with the agreed colours; other Kategori values get colours from a small palette.
+- Consent defaults to Nei for migrated customers. Ticking consent sets today's date when none is given.
+- Region move is never automatic: preview dialog once after the upgrade (setting offer_region_move), and from
+  Innstillinger. Suffixes used by ≥2 customers (or equal to a known region) are pre-selected.
+- Selection = status (left list) AND quick criteria AND advanced (OG/ELLER) AND search; Kontroll is an extra
+  filter shown as a chip. "Lagre utvalg" saves status + quick + advanced (not search/Kontroll).
+- Kontroll "N avvik" = customers with at least one issue. Possible duplicates = same Firma, or same Fullt navn.
+- Tags are edited in edit mode and saved with Lagre; contact log entries are saved at once (own dialog).
+- Copy e-mail: ticked customers with consent and a valid address, each address once; reports skipped counts.
+- Route in Google Maps: ticked customers with coordinates in list order, max 10 points.
+- Small windows: below 1250 px wide the toolbar/Utvalg row use short labels; below 700 px high the status list
+  becomes a dropdown; the card body scrolls.
+- Geocode fallback c): postnummer = median of up to 1000 address points; without a postnummer, Stedsnavn API.
+  Failed lookups are stored (date + note) so batches don't retry them.
+- Entry point is `app.py` (Gjødselplan convention).

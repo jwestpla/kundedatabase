@@ -17,13 +17,13 @@ from collections import Counter
 from tkinter import ttk
 from typing import TYPE_CHECKING
 
-from .. import repo
-from ..geocode import Geocoder, GeocodeResult, GeocodeUnavailable
-from ..models import GEOCODE_SOURCES, Customer
-from .widgets import GREY, RED
+from ... import repo
+from ...geocode import Geocoder, GeocodeResult, GeocodeUnavailable
+from ...models import GEOCODE_SOURCES, Customer
+from ..widgets import GREY, RED
 
 if TYPE_CHECKING:
-    from .main_window import MainWindow
+    from ..app_window import MainWindow
 
 POLL_MS = 100
 

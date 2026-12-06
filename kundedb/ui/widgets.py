@@ -1,4 +1,4 @@
-"""Reusable form, table and dialog helpers (same look and behaviour as Gjødselplan)."""
+"""Reusable form, table, scrolling and dialog helpers."""
 
 from __future__ import annotations
 
@@ -10,13 +10,13 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 from typing import Callable, Iterable, Sequence
 
-RED = "#b00020"
-AMBER = "#a15c00"
-GREEN = "#1b7a2f"
-GREY = "#666666"
-BLUE = "#1f5fbf"
-STRIPE = "#f2f4f1"
-MISSING_BG = "#fff1dc"  # rows of customers without coordinates
+from . import theme
+
+RED = theme.RED
+AMBER = theme.AMBER
+GREEN = theme.ACCENT
+GREY = theme.MUTED
+STRIPE = "#F7F8F5"
 
 Choices = Sequence[tuple[str, str]]  # (stored code, displayed label)
 
@@ -235,3 +235,148 @@ class EditDialog(tk.Toplevel):
 
     def save(self) -> bool | None:
         raise NotImplementedError
+
+
+class ScrollFrame(ttk.Frame):
+    """A vertically scrolling frame: put children in `.inner`. The mouse wheel scrolls it (see bind_wheel)."""
+
+    def __init__(self, master, background: str = theme.PANEL, **kw):
+        super().__init__(master, **kw)
+        self.canvas = tk.Canvas(self, background=background, highlightthickness=0, bd=0)
+        self.scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.inner = tk.Frame(self.canvas, background=background)
+        self._window = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
+        self.canvas.configure(yscrollcommand=self._on_scroll)
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        self.scrollbar.grid(row=0, column=1, sticky="ns")
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(0, weight=1)
+        self.inner.bind("<Configure>", lambda _e: self._update())
+        self.canvas.bind("<Configure>", lambda e: (self.canvas.itemconfigure(self._window, width=e.width),
+                                                   self._update()))
+        self.canvas.scrollable = True  # type: ignore[attr-defined]  # found by the wheel handler
+
+    def _update(self) -> None:
+        self.canvas.configure(scrollregion=(0, 0, self.inner.winfo_reqwidth(), self.inner.winfo_reqheight()))
+
+    def _on_scroll(self, first: str, last: str) -> None:
+        self.scrollbar.set(first, last)
+        if float(first) <= 0 and float(last) >= 1:
+            self.scrollbar.grid_remove()
+        else:
+            self.scrollbar.grid()
+
+    def scroll_top(self) -> None:
+        self.canvas.yview_moveto(0)
+
+
+_NATIVE_WHEEL = ("Text", "Treeview", "Listbox", "TCombobox", "Entry", "TEntry")
+
+
+def bind_wheel(root: tk.Misc) -> None:
+    """One mouse wheel handler for the app: scrolls the nearest ScrollFrame or custom list under the pointer.
+    Widgets that scroll themselves (Text, Treeview, …) are left alone."""
+
+    def handler(event) -> None:
+        widget = root.winfo_containing(event.x_root, event.y_root)
+        if widget is None or widget.winfo_class() in _NATIVE_WHEEL:
+            return
+        while widget is not None:
+            if getattr(widget, "scrollable", False):
+                break
+            widget = widget.master  # type: ignore[assignment]
+        if widget is None:
+            return
+        if event.num == 4:
+            steps = -1
+        elif event.num == 5:
+            steps = 1
+        elif sys.platform == "darwin":
+            steps = -event.delta
+        else:
+            steps = -int(event.delta / 120) or (-1 if event.delta > 0 else 1)
+        scroll = getattr(widget, "wheel", None)
+        if scroll:
+            scroll(steps)
+        else:
+            widget.yview_scroll(steps, "units")  # type: ignore[attr-defined]
+
+    root.bind_all("<MouseWheel>", handler, add="+")
+    root.bind_all("<Button-4>", handler, add="+")
+    root.bind_all("<Button-5>", handler, add="+")
+
+
+class PlaceholderEntry(ttk.Entry):
+    """An entry showing grey hint text while empty and unfocused. Read the value from `textvariable`."""
+
+    def __init__(self, master, placeholder: str, textvariable: tk.StringVar, **kw):
+        self._real = textvariable
+        self._shown = tk.StringVar(master)
+        super().__init__(master, textvariable=self._shown, **kw)
+        self.placeholder = placeholder
+        self._hint = False
+        self._busy = False
+        self.bind("<FocusIn>", lambda _e: self._hide_hint(), add="+")
+        self.bind("<FocusOut>", lambda _e: self._show_hint(), add="+")
+        self._shown.trace_add("write", lambda *_: self._copy_out())
+        self._real.trace_add("write", lambda *_: self._copy_in())
+        self._show_hint()
+
+    def _copy_out(self) -> None:
+        if not self._hint and not self._busy:
+            self._busy = True
+            self._real.set(self._shown.get())
+            self._busy = False
+
+    def _copy_in(self) -> None:
+        if self._busy:
+            return
+        self._busy = True
+        value = self._real.get()
+        if value or self.focus_get() is self:
+            self._hint = False
+            self.configure(foreground=theme.TEXT)
+            self._shown.set(value)
+        else:
+            self._hint = True
+            self.configure(foreground="#9AA19C")
+            self._shown.set(self.placeholder)
+        self._busy = False
+
+    def _show_hint(self) -> None:
+        if not self._real.get():
+            self._busy = True
+            self._hint = True
+            self.configure(foreground="#9AA19C")
+            self._shown.set(self.placeholder)
+            self._busy = False
+
+    def _hide_hint(self) -> None:
+        if self._hint:
+            self._busy = True
+            self._hint = False
+            self.configure(foreground=theme.TEXT)
+            self._shown.set("")
+            self._busy = False
+
+
+def copy_text(widget: tk.Misc, text: str) -> None:
+    widget.clipboard_clear()
+    widget.clipboard_append(text)
+    widget.update()  # keep the clipboard content after the app exits (Windows)
+
+
+def truncate(font, text: str, width: int) -> str:
+    """Text shortened with … to fit `width` pixels."""
+    if width <= 0:
+        return ""
+    if font.measure(text) <= width:
+        return text
+    lo, hi = 0, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if font.measure(text[:mid] + "…") <= width:
+            lo = mid
+        else:
+            hi = mid - 1
+    return text[:lo].rstrip() + "…"

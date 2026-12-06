@@ -10,7 +10,7 @@ Du trenger Python 3.11 eller nyere **med tkinter**. Installasjonen fra python.or
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt     # openpyxl og pytest
+.venv/bin/pip install -r requirements.txt     # openpyxl, ttkbootstrap, tkintermapview, reportlab, pytest
 .venv/bin/python app.py                       # start programmet
 ```
 
@@ -31,8 +31,8 @@ og vises med GitHub Pages (Settings → Pages → branch `main`, mappe `/docs`).
 
 ### Publisere en ny versjon
 
-1. Sett versjonen i `kundedb/__init__.py` (f.eks. `0.1.1`), commit og push.
-2. `git tag v0.1.1 && git push origin v0.1.1`
+1. Sett versjonen i `kundedb/__init__.py` (f.eks. `0.2.1`), commit og push.
+2. `git tag v0.2.1 && git push origin v0.2.1`
 3. Arbeidsflyten **Windows-bygg** (`.github/workflows/windows-build.yml`) gjør resten:
    - kjører testene og bygger med PyInstaller;
    - pakker ut zip-filen og kjører `--selftest` uten Python på PATH, to ganger;
@@ -50,16 +50,33 @@ Om bygget:
 - Exe-filen er ikke signert, så Windows SmartScreen spør første gang («Mer info» → «Kjør likevel»).
   Nedlastingssiden forklarer dette.
 
+## Oppgradere fra versjon 0.1
+
+Første gang versjon 0.2 åpner en database fra 0.1, gjøres den om (skjemaversjon 3 → 4):
+
+- **Kategori blir Status.** Hver Kategori-verdi blir en status med farge (Medlem, Støttemedlem, Utmeldt medlem,
+  Rådgivningsenhet …), og hver kunde får sin status. Store/små bokstaver og mellomrom spiller ingen rolle.
+- **Frukt blir tagger** i kategorien Frukt («epler og plommer» → Eple, Plomme).
+- Alt skjer i én transaksjon. Før det lagres en kopi i `backups/` med `for_v4` i navnet. Den slettes aldri
+  automatisk.
+- **Region:** mange Firma-navn slutter med «, Østafjells» o.l. Etter oppgraderingen viser programmet en
+  forhåndsvisning. Regionen flyttes til taggen Region og fjernes fra Firma **bare for radene du godkjenner**.
+  Det kan også gjøres senere: **Innstillinger → Flytt region fra Firma til tagg…**.
+- Første gang spør programmet om brukernavnet ditt. Det står i endringshistorikken og kontaktloggen.
+
+Vil du være ekstra trygg, kopierer du hele datamappen før du starter den nye versjonen.
+
 ## Importere Excel-filen din
 
-1. Trykk **Importer…** og velg .xlsx-filen.
+1. Velg **Fil → Importer fra Excel…** og velg .xlsx-filen.
 2. Programmet leter etter overskriftene i de 10 første radene. Disse kolonnene brukes:
 
-   `Firma | Sted | Kategori | Fullt navn | E-post | Adresse 1 | Postnummer | Org.nr | Gnr og bnr | Kommunenr | Telefon - Mobilnr. | Frukt`
+   `Firma | Sted | Kategori | Fullt navn | E-post | Adresse 1 | Postnummer | Org.nr | Gnr og bnr | Kommunenr | Telefon - Mobilnr.`
 
-   Kolonnen **Frukt** er ny og kan mangle i gamle filer. Da importeres alt annet som vanlig, og fruktene
-   kundene har fra før, blir stående.
+   I tillegg leses én kolonne per taggkategori (f.eks. **Region** og **Frukt**), **Samtykke e-post**
+   (Ja/Nei) og **Samtykkedato**. Alle kan mangle.
 
+   - **Kategori** blir kundens status. En ukjent verdi blir en ny status, og oppsummeringen sier fra.
    - Store og små bokstaver, mellomrom og tegnsetting spiller ingen rolle («ORG.NR.» = «Org.nr»).
    - Kolonner som mangler, blir tomme. Andre kolonner blir ikke brukt; forhåndsvisningen viser hvilke.
    - Har filen flere ark, velger du ark øverst til høyre.
@@ -67,20 +84,21 @@ Om bygget:
    - **Slå sammen** (anbefalt):
      - En kunde med samme Org.nr, eller samme Firma + Fullt navn når Org.nr mangler, blir oppdatert.
      - Tomme celler i filen sletter ingenting.
-     - Notater og koordinater beholdes.
+     - Notater, koordinater, kontaktlogg og tagger i kategorier som ikke står i filen, beholdes.
      - Alle andre rader blir nye kunder.
-   - **Erstatt alle**: alle kunder slettes først, også notater og koordinater.
+   - **Erstatt alle**: alle kunder slettes først, også notater, koordinater og kontaktlogg.
    - Det tas en sikkerhetskopi før hver import.
-4. Etter importen får du en oppsummering: nye, oppdatert, hoppet over (uendret eller uten navn), feil og
-   advarsler. Programmet tilbyr så å hente koordinater for de nye kundene.
+4. Etter importen får du en oppsummering: nye, oppdatert, hoppet over (uendret eller uten navn), feil, nye
+   statuser og tagger, og advarsler. Programmet tilbyr så å hente koordinater for de nye kundene.
 
 Detaljer om innholdet:
 
 - **Ledende nuller:** Postnummer, Kommunenr, Org.nr og Telefon lagres som tekst. Har Excel lagret
   postnummer 0150 som tallet 150, blir det rettet til 0150 (det samme gjelder kommunenr).
-- **Frukt** kan inneholde flere frukter: Eple, Pære, Plomme og Kirsebær. Programmet forstår flertall og andre
-  skrivemåter, f.eks. «epler og plommer», «Pære/Plomme», «moreller» (= Kirsebær) og engelske navn, og lagrer
-  dem som «Eple, Plomme». Ukjente ord, som «bringebær», lagres som de er skrevet og gir en advarsel.
+- **Tagger:** flere verdier skilles med komma eller semikolon. Frukt forstår også flertall og andre
+  skrivemåter, f.eks. «epler og plommer», «Pære/Plomme», «moreller» (= Kirsebær).
+- **Firma med «, region» til slutt** (f.eks. fra et gammelt Excel-ark): er regionen allerede en Region-tagg,
+  fjernes den fra Firma og blir taggen. Da finner importen den samme kunden igjen.
 - **Gnr og bnr** kan skrives som `12/3`, `12/3/0`, `12-3`, `gnr 12 bnr 3`, `4642-12/3`, eller flere adskilt med
   komma, semikolon eller «og».
 - **Advarsler** stopper aldri en import eller lagring. Det gjelder ugyldig e-post, Org.nr som ikke er
@@ -88,38 +106,50 @@ Detaljer om innholdet:
 
 ## Bruke programmet
 
-- **Liste og detaljer:**
-  - Klikk på en kolonneoverskrift for å sortere.
-  - **Søk** leter i alle feltene, også notatene, og alle ordene må finnes.
-  - Dobbeltklikk for å redigere. Detaljene til høyre viser alle feltene og eventuelle advarsler.
-- **Ny kunde / Rediger / Slett:**
-  - Kategori kan velges fra listen eller skrives fritt.
-  - Frukt krysses av: Eple, Pære, Plomme, Kirsebær. Annen frukt kan skrives i feltet under.
-  - Koordinater kan skrives inn eller limes inn fra Google Maps: høyreklikk stedet og klikk på tallene.
-  - Du blir alltid spurt før noe slettes.
-- **Utvalg (☑):**
-  - Klikk i første kolonne, eller trykk mellomrom, for å velge en kunde.
-  - Knapper: *Velg alle synlige*, *Fjern alle* og *Inverter*. *Vis bare valgte* skjuler resten.
-  - Utvalget beholdes når du søker eller filtrerer. Statuslinjen viser «X valgt av Y».
-- **Utvalgskriterier:**
-  - Lag rader med felt, operator og verdi. Operatorene er inneholder, er lik, starter med, er ikke,
-    er tom, er ikke tom og en av (verdier adskilt med komma).
-  - Kombiner radene med OG eller ELLER.
-  - **Frukt** sammenlignes som en liste:
-    - «Frukt en av Eple, Pære» gir kundene som har epler eller pærer (eller begge);
-    - «Frukt er ikke Plomme» gir kundene som ikke har plommer;
-    - «Frukt er lik Eple» gir kundene som bare har epler;
-    - «Frukt inneholder Kirsebær» gir kundene som har kirsebær.
-    - Vil du ha kunder med både epler og plommer, lager du to rader («inneholder Eple» og «inneholder
-      Plomme») og kombinerer med OG.
-  - *Velg alle treff* gjør treffene til utvalget. *Legg treff til utvalg* legger dem til det du har valgt fra før.
-  - Kriteriene kan lagres med navn.
-- **Vis i Google Maps:** åpner kundens punkt, eller søker på adressen hvis kunden mangler koordinater.
-- **Eksporter…:**
-  - Velg valgte (☑) kunder, kundene som vises i listen nå, eller alle.
-  - De 12 kolonnene (de 11 opprinnelige + Frukt) kommer i samme rekkefølge som ved import, så filen kan
-    importeres igjen.
-  - Koordinater og notater er valgfrie ekstrakolonner, og importen leser dem også.
+Vinduet har en verktøylinje, boksen **Utvalg av kunder**, og tre kolonner: statuser og kundeliste til venstre,
+kundekortet i midten og kartet til høyre.
+
+- **Verktøylinjen:** *Sorter på* (Firma, Fullt navn, Postnummer), søk (Ctrl/Cmd+F; alle ordene må finnes i et
+  felt, en status eller en tagg; Enter åpner første treff), *◀ Forrige | 1 av 14 | Neste ▶* (PgUp/PgDn),
+  bryteren **Kart**, *Rediger (F2)* og *+ Ny kunde (F10)*.
+- **Utvalg av kunder:**
+  - Klikk på en **status** til venstre (Alle kunder, Medlem, …) for å vise bare den.
+  - Kryss av og velg **Region**, **Frukt** eller en annen **Tagg** i boksen. Hvilke kategorier som står der,
+    velger du under *Innstillinger → Tagger*.
+  - **Flere kriterier…** gir felt + operator + verdi, kombinert med OG/ELLER. For status: *er*, *er ikke*,
+    *er tom*. For tagger: *har tagg*, *har ikke tagg*, *er tom* (ingen tagg i kategorien).
+  - Alt dette sammen er utvalget. **Lagre utvalg** gir det et navn; finn det igjen under
+    *Utvalg → Lagrede utvalg*. Lagrede utvalg virker også etter at en tagg har fått nytt navn eller er slått
+    sammen.
+- **Kundelisten:** kryss av i ruten (eller trykk mellomrom) for å velge kunder til e-post, mobilnumre, PDF,
+  Excel og kartrute. Ruten øverst krysser av hele utvalget. Avkrysningen beholdes når utvalget endres.
+- **Kundekortet:**
+  - Leses bare, til du trykker **Rediger** (F2). Da kan alt endres; **Lagre** (Ctrl/Cmd+S) eller **Avbryt** (Esc).
+    Går du til en annen kunde med ulagrede endringer, blir du spurt.
+  - Seksjonene: Kunde, Adresse og eiendom (med koordinater og *Hent på nytt*), Kontakt (samtykke til e-post med
+    dato, *Send e-post*, *Kopier nr.*), Tagger, Kontaktlogg og Notater.
+  - **Kontaktlogg:** *+ Ny oppføring* (dato, type, tekst, timer) lagres med en gang. Dobbeltklikk for å endre.
+  - *Sist endret … av … · Historikk* viser alle endringer på kunden: hvem, når, felt, før og etter.
+  - Nederst: *Vis i Google Maps*, *Kundekort (PDF)*, *Slett kunde…*.
+- **Kopier e-post** (avkryssede): adressene med semikolon, klare for Bcc. Kunder uten samtykke, uten e-post eller
+  med ugyldig adresse hoppes over, og programmet sier hvor mange. **Kopier mobilnr.** gir ett nummer per linje.
+- **Kontroll** (under statusene, eller *Utvalg → Kontroll*): antall kunder som mangler e-post, mobilnr. eller
+  koordinater, har ugyldig e-post, postnummer, kommunenr eller org.nr (mod11), har samme org.nr eller samme
+  navn som en annen, eller mangler status eller tagger. Klikk på en kontroll for å vise bare de kundene.
+- **Kundekort (PDF):** én A4-side per kunde med alle feltene, tagger, samtykke, de 5 siste i kontaktloggen og
+  notatene. For avkryssede kunder: én PDF med én side per kunde.
+- **GDPR** (menyen *Kunde*): *Eksporter kundens data* lagrer alt om én kunde (Excel eller JSON). *Slett alt om
+  kunden* sletter kunden med tagger, kontaktlogg og endringshistorikk. Vanlig *Slett kunde…* beholder
+  historikken.
+- **Eksporter…** (menyen *Fil*): avkryssede, utvalget eller alle. Kolonnene er de samme som ved import, så filen
+  kan importeres igjen. Koordinater og notater er valgfrie.
+- **Innstillinger:** *Statuser og farger* (navn, farger, rekkefølge), *Tagger* (kategorier og tagger: ny, nytt
+  navn, slå sammen, slett, med antall kunder per tagg), *Brukernavn*, *Kart og Google-nøkkel*.
+- **Backup** (menyen *Fil*): det tas en backup ved hver oppstart, og du kan ta en selv med *Ta backup nå*.
+  *Gjenopprett fra backup…* lagrer databasen slik den er nå før den erstattes, så du kan angre.
+
+Hurtigtaster: Ctrl/Cmd+F søk · PgUp/PgDn forrige/neste · ↑/↓ i listen · mellomrom kryss av · F2 rediger ·
+Ctrl/Cmd+S lagre · Esc avbryt · F10 eller Ctrl/Cmd+N ny kunde.
 
 ## Koordinater
 
@@ -133,27 +163,26 @@ rekkefølgen:
 
 Slik fungerer oppslagene:
 
-- Velg **Koordinater → Hent manglende koordinater**. Oppslagene går i bakgrunnen, så programmet kan brukes
+- Velg **Kart → Hent manglende koordinater**. Oppslagene går i bakgrunnen, så programmet kan brukes
   mens de pågår. Det sendes høyst 4 forespørsler i sekundet.
 - *Stopp* beholder det som er funnet så langt.
 - Koordinatene lagres i databasen. Endrer du adressen, blir de hentet på nytt neste gang. Koordinater du har
   satt selv («Manuell»), beholdes.
-- Kunder uten koordinater har oransje rad og «⚠ Mangler» eller «⚠ Ikke funnet» i kolonnen Koordinater.
 - Bare adressefeltene sendes til Kartverket.
 
-## Kart over utvalget
+## Kart
 
-- **Kart → Vis utvalget på kart** (eller knappen *Vis på kart*) lager et kart over de valgte (☑) kundene og
-  åpner det i nettleseren. Er ingen valgt, kan du bruke kundene som vises i listen.
-  - Kartet lages med Leaflet, med Kartverket topo eller OpenStreetMap som bakgrunn. Du kan bytte øverst til
-    høyre i kartet.
-  - Pinnene har farge etter kategori, og det er en tegnforklaring nederst til høyre.
-  - Klikk på en pinne for å se firma, navn, telefon, e-post, frukt og lenken «Åpne i Google Maps».
-  - Kunder uten koordinater får du en advarsel om, og de står også listet på kartet.
-- **Kart → Eksporter KML…** lager en fil du kan importere i Google My Maps (mymaps.google.com: lag et nytt
-  kart og velg *Importer*).
-- Valgfritt: legg inn en **Google Maps API-nøkkel** under **Fil → Innstillinger…**. Da lages kartet med Google
-  Maps i stedet. Nøkkelen skrives inn i kartfilen, så ikke del den filen.
+- **Kartet i vinduet** (bryteren *Kart*, huskes til neste gang) viser kundene i utvalget som har koordinater:
+  åpen kunde = oransje ring, avkrysset = fylt grønn, andre = grønn ring. Klikk på en nål for å åpne kunden.
+  Kartbildene hentes fra OpenStreetMap; uten internett sier kartet fra, og resten av programmet virker.
+- **Åpne stort kart** lager et kart over de avkryssede kundene (eller utvalget) og åpner det i nettleseren
+  (Leaflet med Kartverket topo eller OpenStreetMap, farge per status, tegnforklaring og popup med
+  «Åpne i Google Maps»).
+- **Eksporter KML…** lager en fil du kan importere i Google My Maps (mymaps.google.com: lag et nytt kart og
+  velg *Importer*).
+- **Rute i Google Maps** åpner en kjørerute gjennom de avkryssede kundene, i listens rekkefølge (maks 10 stopp).
+- Valgfritt: legg inn en **Google Maps API-nøkkel** under **Innstillinger → Kart og Google-nøkkel…**. Da lages det
+  store kartet med Google Maps i stedet. Nøkkelen skrives inn i kartfilen, så ikke del den filen.
 
 ## Personvern og datamappe
 
@@ -168,10 +197,9 @@ Kundedataene er personopplysninger. Slik er det ordnet:
 
 | Fil / mappe | Innhold |
 |---|---|
-| `kundedatabase.db` | Alle kunder og innstillinger (SQLite) |
-| `backups/` | Kopi ved hver oppstart og før hver import (de 20 nyeste beholdes) |
-| `export/` | Standardmappe for eksport; kartfilene `kart_*.html` (de 10 nyeste beholdes) |
-| `utvalg.json` | Lagrede utvalgskriterier |
+| `kundedatabase.db` | Kunder, statuser, tagger, kontaktlogg, endringshistorikk, lagrede utvalg og innstillinger (SQLite) |
+| `backups/` | Kopi ved hver oppstart, før hver import og når du ber om det (de 10 nyeste beholdes); kopier før en oppgradering (`for_v4`) slettes aldri automatisk |
+| `export/` | Standardmappe for eksport og PDF; kartfilene `kart_*.html` (de 10 nyeste beholdes) |
 | `kundedatabase.log` | Feillogg |
 
 Ikke legg datamappen i en delt mappe (OneDrive, Dropbox, fellesdisk) uten å tenke over hvem som kan lese den.

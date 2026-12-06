@@ -1,7 +1,7 @@
 """Entry point: python app.py   (packaged: Kundedatabase.exe)
 
     --selftest   check the installation without user interaction (database, Excel round trip, map/KML,
-                 main window and dialogs);
+                 PDF, main window with the map panel, and dialogs);
                  writes selftest.log in the data folder and exits with 0 (OK) or 1 (error)
     --geotest    look up one public test address at Kartverket over HTTPS; writes geotest.log, exit 0/1
     --version    print the version
@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
         _show_fatal(f"Kunne ikke åpne databasen\n{paths.db_file}\n\n{exc}")
         return 1
 
-    from kundedb.ui.main_window import MainWindow
+    from kundedb.ui.app_window import MainWindow
 
     window = MainWindow(conn, paths)
     try:
@@ -74,17 +74,20 @@ def selftest() -> int:
     code = 1
     try:
         config.ensure_dirs(paths)
-        from kundedb import excel_io, repo
+        from kundedb import excel_io, lookups, pdf_card, repo
         from kundedb.models import Customer
 
         test_db = paths.data_dir / "selvtest.db"
         test_db.unlink(missing_ok=True)
         conn = db.connect(test_db)
         db.migrate(conn)
+        lk = lookups.load(conn)
         c = repo.save_customer(conn, Customer(company="Selvtest AS", full_name="Test Testesen", postcode="150",
-                                              kommunenr="301", org_nr="923609016", gnr_bnr="12/3"))
-        xlsx = excel_io.export_customers(paths.export_dir / "selvtest.xlsx", repo.list_customers(conn))
-        summary = excel_io.import_customers(conn, excel_io.read_sheet(xlsx), excel_io.MERGE)
+                                              kommunenr="301", org_nr="923609016", gnr_bnr="12/3",
+                                              status_id=lk.statuses[0].id,
+                                              tag_ids={lk.values_in(lk.category_by_name("Frukt").id)[0].id}))
+        xlsx = excel_io.export_customers(paths.export_dir / "selvtest.xlsx", repo.list_customers(conn), lk)
+        summary = excel_io.import_customers(conn, excel_io.read_sheet(xlsx, lk=lk), excel_io.MERGE)
         lines.append(f"excel: {xlsx.stat().st_size} byte, ny={summary.new} uendret={summary.unchanged}")
         if summary.unchanged != 1 or repo.get_customer(conn, c.id).postcode != "0150":
             raise RuntimeError("Excel-eksport/import gir ikke samme kunde tilbake")
@@ -92,26 +95,45 @@ def selftest() -> int:
         repo.save_geocode(conn, c.id, c.address_key(), 59.9, 10.75, "adresse", "selvtest")
         from kundedb import map_export
 
-        pins, missing, legend = map_export.build_pins(repo.list_customers(conn))
+        pins, missing, legend = map_export.build_pins(repo.list_customers(conn), lk)
         html = map_export.leaflet_html(pins, missing, legend, title="Selvtest")
         kml = map_export.kml(pins, legend)
         lines.append(f"kart: {len(pins)} pin, HTML {len(html)} tegn, KML {len(kml)} tegn")
-        from kundedb.ui.export_dialog import ExportDialog
-        from kundedb.ui.main_window import MainWindow
-        from kundedb.ui.settings_dialog import SettingsDialog
+        pdf = pdf_card.write_cards(paths.export_dir / "selvtest.pdf", [pdf_card.Card(repo.get_customer(conn, c.id), [])],
+                                   lk)
+        lines.append(f"pdf: {pdf.stat().st_size} byte")
+        repo.save_settings(conn, {"user_name": "Selvtest", "offer_region_move": "0"})
 
-        window = MainWindow(conn, paths)
+        import importlib
+
+        for module in ("PIL.ImageTk", "requests", "tkintermapview", "ttkbootstrap", "reportlab"):
+            importlib.import_module(module)  # bundled? (the map, the look, PDF)
+
+        from kundedb.ui.app_window import MainWindow
+        from kundedb.ui.dialogs.export_dialog import ExportDialog
+        from kundedb.ui.dialogs.settings_dialog import SettingsDialog
+
+        window = MainWindow(conn, paths, startup_tasks=False)
         window.update()
-        window.toggle_filters()
+        window.toggle_map(True)
+        window.update()
+        if window.map_panel.view is None:
+            raise RuntimeError(f"Kartpanelet kunne ikke lages: {window.map_panel.error}")
+        window.open_filter_builder()
+        window.open_kontroll()
+        window.card.start_edit()
+        window.card.cancel()
         window.update()
         for dialog in (ExportDialog(window), SettingsDialog(window, conn)):
             dialog.update()
             dialog.destroy()
-        lines.append(f"vindu: {window.title()} – {len(window.customers)} kunde(r) vist")
+        lines.append(f"vindu: {window.title()} – {len(window.customers)} kunde(r), kart={window.map_panel.view is not None}")
+        window.map_panel.stop()
         window.destroy()
         conn.close()
         test_db.unlink(missing_ok=True)
         xlsx.unlink(missing_ok=True)
+        pdf.unlink(missing_ok=True)
         lines.append("OK")
         code = 0
     except Exception:

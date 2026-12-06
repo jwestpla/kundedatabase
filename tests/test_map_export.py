@@ -5,32 +5,34 @@ from datetime import datetime
 
 from kundedb import map_export
 from kundedb.map_export import NO_CATEGORY, build_pins, google_html, kml, leaflet_html, write_map_file
-from kundedb.models import Customer
+from kundedb.models import Customer, Lookups, Status, TagCategory, TagValue
 
 EVIL = '</script><script>alert("x")</script> & <b>'
+LK = Lookups([Status(1, "Medlem", "#E3F1E6", "#1F5A35", 1), Status(2, "Støttemedlem", "#E5EDF7", "#284B7A", 2)],
+             [TagCategory(20, "Frukt", 1)], [TagValue(21, 20, "Eple"), TagValue(22, 20, "Plomme")])
 CUSTOMERS = [
-    Customer(id=1, company="Testgård AS", full_name="Kari Testesen", category="Frukt", fruit="Eple, Plomme",
+    Customer(id=1, company="Testgård AS", full_name="Kari Testesen", status_id=1, tag_ids=frozenset({21, 22}),
              lat=59.9, lon=10.7,
              phone="91234567", email="kari@example.com", address="Testvegen 1", postcode="0150", place="Oslo"),
-    Customer(id=2, full_name=EVIL, category="frukt ", lat=60.0, lon=10.8),
-    Customer(id=3, company="Bærgård", category="Bær", lat=61.0, lon=7.0),
+    Customer(id=2, full_name=EVIL, status_id=1, lat=60.0, lon=10.8),
+    Customer(id=3, company="Bærgård", status_id=2, lat=61.0, lon=7.0),
     Customer(id=4, company="Uten kat", lat=62.0, lon=8.0),
-    Customer(id=5, company="Mangler Koordinater", category="Frukt"),
+    Customer(id=5, company="Mangler Koordinater", status_id=1),
 ]
 
 
 def test_pins_colours_and_missing():
-    pins, missing, legend = build_pins(CUSTOMERS)
+    pins, missing, legend = build_pins(CUSTOMERS, LK)
     assert [c.id for c in missing] == [5]
     assert len(pins) == 4
     by_title = {p.title: p for p in pins}
-    assert by_title["Testgård AS"].colour == by_title[EVIL].colour  # 'frukt ' == 'Frukt'
-    assert by_title["Bærgård"].colour != by_title["Testgård AS"].colour
+    assert by_title["Testgård AS"].colour == by_title[EVIL].colour == "#1F5A35"
+    assert by_title["Bærgård"].colour == "#284B7A"
     assert by_title["Uten kat"].category == NO_CATEGORY and by_title["Uten kat"].colour == map_export.NO_CATEGORY_COLOUR
-    assert [label for label, _ in legend.values()] == ["Bær", "Frukt", NO_CATEGORY]
+    assert [label for label, _ in legend.values()] == ["Medlem", "Støttemedlem", NO_CATEGORY]
     assert by_title["Testgård AS"].name == "Kari Testesen"
     assert by_title["Testgård AS"].address == "Testvegen 1, 0150 Oslo"
-    assert by_title["Testgård AS"].fruit == "Eple, Plomme"
+    assert by_title["Testgård AS"].tags == "Frukt: Eple, Plomme"
     assert by_title["Testgård AS"].google.endswith("query=59.900000,10.700000")
 
 
@@ -40,7 +42,7 @@ def _data(html: str) -> dict:
 
 
 def test_leaflet_html_is_safe_and_complete():
-    pins, missing, legend = build_pins(CUSTOMERS)
+    pins, missing, legend = build_pins(CUSTOMERS, LK)
     html = leaflet_html(pins, missing, legend, "osm", title="Kart <test>")
     assert "</script><script>alert" not in html  # cannot break out of the script element
     assert "<title>Kart &lt;test&gt;</title>" in html
@@ -53,7 +55,7 @@ def test_leaflet_html_is_safe_and_complete():
 
 
 def test_google_html_uses_key_and_same_data():
-    pins, missing, legend = build_pins(CUSTOMERS)
+    pins, missing, legend = build_pins(CUSTOMERS, LK)
     html = google_html(pins, missing, legend, api_key="AB&C")
     assert "key=AB%26C" in html and "AdvancedMarkerElement" in html
     assert "</script><script>alert" not in html
@@ -61,13 +63,14 @@ def test_google_html_uses_key_and_same_data():
 
 
 def test_kml_is_valid_xml_with_styles():
-    pins, _missing, legend = build_pins(CUSTOMERS)
+    pins, _missing, legend = build_pins(CUSTOMERS, LK)
     text = kml(pins, legend)
     root = ET.fromstring(text.encode("utf-8"))
     ns = {"k": "http://www.opengis.net/kml/2.2"}
     marks = root.findall(".//k:Placemark", ns)
     assert len(marks) == 4
-    assert {f.find("k:name", ns).text for f in root.findall(".//k:Folder", ns)} == {"Bær", "Frukt", NO_CATEGORY}
+    assert {f.find("k:name", ns).text for f in root.findall(".//k:Folder", ns)} == {"Medlem", "Støttemedlem",
+                                                                                      NO_CATEGORY}
     names = [m.find("k:name", ns).text for m in marks]
     assert EVIL in names  # escaped in the file, read back intact
     coords = [m.find(".//k:coordinates", ns).text for m in marks]

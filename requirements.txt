@@ -1,2 +1,5 @@
-openpyxl>=3.1  # Excel import/export
+openpyxl>=3.1         # Excel import/export
+ttkbootstrap>=2.2     # look (theme)
+tkintermapview>=1.32  # embedded map (pulls in Pillow, requests)
+reportlab>=4.0        # Kundekort (PDF)
 pytest>=7.0

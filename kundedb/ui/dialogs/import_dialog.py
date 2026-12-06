@@ -8,13 +8,12 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import TYPE_CHECKING
 
-from .. import config, db, excel_io, validation
-from ..excel_io import MERGE, PREVIEW_ROWS, REPLACE, ExcelError, SheetData
-from ..models import FIELD_LABELS
-from .widgets import AMBER, GREY, RED, configure_columns, grab, show_report
+from ... import backup, config, excel_io, validation
+from ...excel_io import MERGE, PREVIEW_ROWS, REPLACE, ExcelError, SheetData
+from ..widgets import AMBER, GREY, RED, configure_columns, grab, show_report
 
 if TYPE_CHECKING:
-    from .main_window import MainWindow
+    from ..app_window import MainWindow
 
 FILETYPES = [("Excel-filer", "*.xlsx *.xlsm"), ("Alle filer", "*.*")]
 
@@ -69,12 +68,13 @@ class ImportDialog(tk.Toplevel):
                         value=MERGE).pack(anchor="w")
         ttk.Label(mode_box, foreground=GREY, wraplength=800, justify="left", text=(
             "Kunder med samme Org.nr – eller, uten Org.nr, samme Firma og Fullt navn – oppdateres med verdiene fra "
-            "filen. Tomme celler endrer ingenting. Andre rader legges til. Notater og koordinater beholdes.")
+            "filen. Tomme celler endrer ingenting. Andre rader legges til. Notater, koordinater, kontaktlogg og "
+            "tagger i kategorier som ikke står i filen beholdes. Kategori blir kundens status.")
         ).pack(anchor="w", padx=(22, 0))
         ttk.Radiobutton(mode_box, text="Erstatt alle kunder", variable=self.mode, value=REPLACE).pack(
             anchor="w", pady=(6, 0))
         ttk.Label(mode_box, foreground=RED, wraplength=800, justify="left", text=(
-            "Alle kunder i databasen slettes først – også notater og koordinater som ikke står i filen. "
+            "Alle kunder i databasen slettes først – også notater, koordinater og kontaktlogg. "
             "Det tas en sikkerhetskopi før import.")).pack(anchor="w", padx=(22, 0))
 
         buttons = ttk.Frame(body)
@@ -108,7 +108,7 @@ class ImportDialog(tk.Toplevel):
     def load(self, sheet_name: str | None) -> None:
         assert self.path is not None
         try:
-            self.sheet = excel_io.read_sheet(self.path, sheet_name)
+            self.sheet = excel_io.read_sheet(self.path, sheet_name, lk=self.app.lk)
         except ExcelError as exc:
             self.sheet = None
             self.info.configure(text=str(exc), foreground=RED)
@@ -128,7 +128,9 @@ class ImportDialog(tk.Toplevel):
         self.info.configure(text="\n".join(lines), foreground=colour)
 
         keys = list(s.columns.values())
-        labels = {**FIELD_LABELS, **excel_io.EXTRA_LABELS}
+        labels = {**excel_io.STANDARD_LABELS, **excel_io.EXTRA_LABELS, excel_io.CONSENT: "Samtykke e-post",
+                  excel_io.CONSENT_DATE: "Samtykkedato",
+                  **{excel_io.tag_key(c.id): c.name for c in self.app.lk.categories}}
         configure_columns(self.preview, [("row", "Rad", 45)] + [(k, labels[k], 110) for k in keys])
         self.preview.column("row", stretch=False)
         self.preview.delete(*self.preview.get_children())
@@ -145,13 +147,14 @@ class ImportDialog(tk.Toplevel):
             if not messagebox.askyesno(
                     "Erstatt alle kunder",
                     f"Alle {count} kunder i databasen slettes og erstattes med {len(self.sheet.rows)} rader fra filen.\n\n"
-                    "Notater og koordinater som ikke står i filen går tapt. En sikkerhetskopi tas først.\n\n"
+                    "Notater, koordinater og kontaktlogg som ikke står i filen går tapt. En sikkerhetskopi tas først.\n\n"
                     "Vil du fortsette?", icon="warning", parent=self):
                 return
         paths = self.app.paths
         try:
-            db.backup_database(paths.db_file, paths.backups_dir, config.BACKUP_KEEP, label="for_import")
-            self.summary = excel_io.import_customers(self.app.conn, self.sheet, mode)
+            backup.backup_database(paths.db_file, paths.backups_dir, config.BACKUP_KEEP, label="for_import",
+                                   conn=self.app.conn)
+            self.summary = excel_io.import_customers(self.app.conn, self.sheet, mode, user=self.app.user_name())
         except Exception as exc:  # noqa: BLE001 - the transaction is rolled back; tell the user
             logging.getLogger(__name__).exception("Import feilet")
             messagebox.showerror("Import feilet", f"Ingenting ble importert.\n\n{exc}", parent=self)

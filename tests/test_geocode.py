@@ -142,3 +142,15 @@ def test_google_maps_url():
 ])
 def test_parse_coordinates(text, expected):
     assert parse_coordinates(text) == expected
+
+
+def test_route_url():
+    from kundedb.geocode import route_url
+
+    pts = [Customer(lat=59.0 + i, lon=10.0) for i in range(12)]
+    assert route_url(pts[:1]) is None
+    url = route_url([Customer(), *pts])
+    assert url.startswith("https://www.google.com/maps/dir/?api=1&origin=59.000000,10.000000")
+    assert "destination=68.000000,10.000000" in url  # the 10th point
+    assert url.count("|") == 7  # 8 waypoints
+    assert "waypoints" not in route_url(pts[:2])

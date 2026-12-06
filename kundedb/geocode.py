@@ -272,6 +272,18 @@ _PAIR_SPACED = re.compile(rf"^\(?\s*({_NUM})\s*(?:;|,\s+|\s+)\s*({_NUM})\s*\)?$"
 _PAIR_TIGHT = re.compile(r"^\(?\s*([-+]?\d{1,3}\.\d+),([-+]?\d{1,3}\.\d+)\s*\)?$")
 
 
+def route_url(customers: list[Customer], limit: int = 10) -> str | None:
+    """Google Maps directions through up to `limit` customers with coordinates, in the given order
+    (origin, waypoints, destination). None with fewer than two."""
+    points = [f"{c.lat:.6f},{c.lon:.6f}" for c in customers if c.has_coordinates][:limit]
+    if len(points) < 2:
+        return None
+    params = {"api": "1", "origin": points[0], "destination": points[-1], "travelmode": "driving"}
+    if len(points) > 2:
+        params["waypoints"] = "|".join(points[1:-1])
+    return "https://www.google.com/maps/dir/?" + urlencode(params, safe=",|")
+
+
 def parse_number(text: str | None) -> float | None:
     """'59,66' or '59.66' -> 59.66; empty -> None; raises ValueError for other text."""
     raw = (text or "").strip().replace(" ", "")
