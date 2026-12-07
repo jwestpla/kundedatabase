@@ -14,6 +14,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,11 +22,12 @@ jobs:
           python-version: "3.11"
 
       - name: Bygg (tester, PyInstaller, selvtest, zip)
+        timeout-minutes: 20
         shell: cmd
         run: build_windows.bat
 
       - name: Selvtest uten Python på PATH
-        if: false
+        timeout-minutes: 6
         shell: pwsh
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and $_ -notmatch '(?i)python|hostedtoolcache|\.venv|WindowsApps' }) -join ';'
@@ -54,7 +56,7 @@ jobs:
 
       # Needs internet; allowed to fail so a Kartverket outage never blocks a release.
       - name: Geotest (Kartverket over HTTPS, får feile)
-        if: false
+        timeout-minutes: 3
         continue-on-error: true
         shell: pwsh
         run: |

@@ -29,13 +29,14 @@ echo === PyInstaller ===
 echo === Selvtest av exe i tom datamappe ===
 set "KUNDEDB_DATA=%TEMP%\kundedatabase_selvtest"
 if exist "%KUNDEDB_DATA%" rmdir /s /q "%KUNDEDB_DATA%"
-rem start "" /wait "dist\Kundedatabase\Kundedatabase.exe" --selftest
-rem set "RC=%ERRORLEVEL%"
-rem type "%KUNDEDB_DATA%\selftest.log"
-rem if not "%RC%"=="0" (
-rem   echo Selvtesten feilet.
-rem   exit /b 1
-rem )
+rem The self-test stops itself after 120 s (watchdog, exit code 3) and logs each step as it starts.
+start "" /wait "dist\Kundedatabase\Kundedatabase.exe" --selftest
+set "RC=%ERRORLEVEL%"
+type "%KUNDEDB_DATA%\selftest.log"
+if not "%RC%"=="0" (
+  echo Selvtesten feilet.
+  exit /b 1
+)
 set "KUNDEDB_DATA="
 
 if not exist build mkdir build

@@ -28,7 +28,7 @@ CONSENT_DATE_HEADER = "Samtykkedato"
 
 # The fruit types known by name (several spellings are read, see validation.split_fruit). Used for the tag
 # category with role 'fruit' and to read old Frukt cells.
-FRUITS: tuple[str, ...] = ("Eple", "Pære", "Plomme", "Kirsebær")
+FRUITS: tuple[str, ...] = ("Eple", "Pære", "Plomme", "Kirsebær", "Morell")
 
 # Tag category roles: what the code needs to know about a category, independent of its (renamable) name.
 ROLE_FRUIT = "fruit"    # values are read like the old Frukt column (plurals, English names)

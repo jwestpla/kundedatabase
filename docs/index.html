@@ -109,8 +109,8 @@
 <main>
   <h1>Kundedatabase</h1>
   <p class="lead">Kunderegister for landbruksrådgiving. Importer kundelisten fra Excel, finn kundene med status,
-    tagger (region, frukt …) og søk, før kontaktlogg, kopier e-postadresser til utsendelser, lag kundekort som PDF og
-    se kundene på kart.</p>
+    tagger (region, frukt …), kommune og søk, før kontaktlogg, kopier e-postadresser til utsendelser, lag kundekort
+    som PDF, se kundene på kart og planlegg dagens rute.</p>
 
   <div class="card">
     <a class="download" href="https://github.com/jwestpla/kundedatabase/releases/latest/download/Kundedatabase-windows.zip">Last ned for Windows</a>
@@ -161,6 +161,10 @@
     <li><strong>Avkryssing:</strong> kryss av kunder i listen for å <span class="ui">Kopiere e-post</span> (til Bcc –
       bare kunder med samtykke), kopiere mobilnumre, lage kundekort (PDF) eller eksportere til Excel.</li>
     <li><strong>Kontroll</strong> finner kunder som mangler e-post, koordinater, status og annet.</li>
+    <li><strong>Ruteplanlegging:</strong> kryss av kundene (f.eks. alle morelldyrkere i én kommune) og trykk
+      <span class="ui">Planlegg rute</span>. Programmet finner raskeste rekkefølge, viser ankomsttider, og du kan
+      flytte stoppene selv. Ruten åpnes i Google Maps (gratis lenke) eller skrives ut som kjøreliste (PDF).
+      Virkelige kjøretider krever en gratis nøkkel fra OpenRouteService – se README på GitHub.</li>
     <li><strong>Kart:</strong> kartet til høyre viser kundene i utvalget. <span class="ui">Åpne stort kart</span> åpner
       det i nettleseren, og <span class="ui">Eksporter KML</span> lager en fil for Google My Maps.</li>
   </ul>
@@ -170,16 +174,17 @@
     via <span class="ui">Fil</span> → <span class="ui">Åpne datamappen</span>. Programmet tar en sikkerhetskopi
     ved hver oppstart og før hver import, og du kan ta en selv og gjenopprette fra menyen <span class="ui">Fil</span>.</p>
   <div class="note">Når du henter koordinater, sendes bare adressefeltene (adresse, postnummer, sted, kommunenr,
-    gnr/bnr) til Kartverket – aldri navn, telefon eller e-post. Kartet i programmet henter kartbilder fra
-    OpenStreetMap; da ser de hvilket område kartet viser, men ingen kundedata.</div>
+    gnr/bnr) til Kartverket – aldri navn, telefon eller e-post. Kartet i programmet henter kartbilder fra Kartverket
+    (eller OpenStreetMap); da ser de hvilket område kartet viser, men ingen kundedata. Ruteplanleggingen sender bare
+    koordinatene til stoppene til OpenRouteService.</div>
 
   <h2>Ny versjon</h2>
   <p>Last ned og pakk ut på nytt, og start programmet fra den nye mappen. Kundene ligger i datamappen og blir med
     videre. Versjonen står øverst i programvinduet.</p>
-  <p>Versjon 0.2 gjør om databasen første gang den starter (Kategori blir status, Frukt blir tagger). Før det lagres
-    en kopi av databasen i <code>%APPDATA%\Kundedatabase\backups</code> med <code>for_v4</code> i navnet. Vil du være
-    ekstra trygg, kopierer du hele mappen <code>%APPDATA%\Kundedatabase</code> et annet sted før du starter den nye
-    versjonen.</p>
+  <p>Nye versjoner kan gjøre om databasen første gang de starter (0.2: Kategori blir status og Frukt blir tagger;
+    0.3: ruteplanlegging). Før det lagres en kopi i <code>%APPDATA%\Kundedatabase\backups</code> med
+    <code>for_v4</code> eller <code>for_v5</code> i navnet. Vil du være ekstra trygg, kopierer du hele mappen
+    <code>%APPDATA%\Kundedatabase</code> et annet sted før du starter den nye versjonen.</p>
 
   <h2>Fjerne programmet</h2>
   <p>Slett mappen <em>Kundedatabase</em> du pakket ut. Vil du også fjerne kundedataene, sletter du mappen

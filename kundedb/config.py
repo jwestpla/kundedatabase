@@ -18,6 +18,7 @@ APP_NAME = "Kundedatabase"
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 BACKUP_KEEP = 10
 DATA_ENV = "KUNDEDB_DATA"
+OFFLINE_ENV = "KUNDEDB_OFFLINE"  # "1": no network at all (map tiles, routing, geocoding); used by --selftest
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,10 @@ class Paths:
     def filters_file(self) -> Path:
         """Named selection criteria of v0.1 (JSON); moved into the database at startup."""
         return self.data_dir / "utvalg.json"
+
+
+def offline() -> bool:
+    return os.environ.get(OFFLINE_ENV) == "1"
 
 
 def is_frozen() -> bool:

@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from urllib.parse import quote
-
 from .models import Customer
 from .validation import is_valid_email
 
@@ -75,8 +73,3 @@ def phone_list(customers: list[Customer]) -> tuple[str, int]:
         elif phone not in numbers:
             numbers.append(phone)
     return "\n".join(numbers), missing
-
-
-def mailto_url(c: Customer) -> str | None:
-    address = (c.email or "").strip()
-    return f"mailto:{quote(address, safe='@.+-_')}" if address else None

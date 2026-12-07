@@ -202,10 +202,71 @@ def _v4(conn: sqlite3.Connection) -> None:
     conn.execute("ALTER TABLE customer DROP COLUMN fruit")
 
 
+# 5 (v0.3): route planning (saved routes, travel-time cache), map source, Morell as its own fruit, and the
+# Google Maps API-key map removed (only free map sources).
+_V5_SQL = """
+CREATE TABLE travel_cache (
+  from_lat REAL NOT NULL, from_lon REAL NOT NULL,   -- rounded to 5 decimals (about 1 m)
+  to_lat REAL NOT NULL, to_lon REAL NOT NULL,
+  source TEXT NOT NULL,                              -- 'ors' (estimates are computed, never cached)
+  seconds REAL NOT NULL,
+  metres REAL NOT NULL,
+  fetched_at TEXT NOT NULL,
+  PRIMARY KEY (from_lat, from_lon, to_lat, to_lon, source)
+) WITHOUT ROWID;
+CREATE TABLE route_geometry_cache (
+  key TEXT PRIMARY KEY,                              -- source + the rounded points in order
+  geometry TEXT NOT NULL,                            -- JSON [[lat, lon], ...]
+  fetched_at TEXT NOT NULL
+);
+CREATE TABLE routes (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  date TEXT NOT NULL,                                -- YYYY-MM-DD
+  departure TEXT NOT NULL DEFAULT '08:00',           -- HH:MM
+  visit_minutes INTEGER NOT NULL DEFAULT 45,
+  start_address TEXT, start_lat REAL, start_lon REAL,
+  end_mode TEXT NOT NULL DEFAULT 'start' CHECK (end_mode IN ('start', 'last', 'address')),
+  end_address TEXT, end_lat REAL, end_lon REAL,
+  created TEXT NOT NULL DEFAULT {now},
+  updated TEXT NOT NULL DEFAULT {now}
+);
+CREATE TABLE route_stops (
+  route_id INTEGER NOT NULL REFERENCES routes(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  customer_id INTEGER NOT NULL REFERENCES customer(id) ON DELETE CASCADE,
+  visit_minutes INTEGER,                             -- NULL = the route's default
+  locked INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1)),
+  PRIMARY KEY (route_id, position)
+);
+CREATE INDEX idx_route_stops_customer ON route_stops(customer_id);
+INSERT OR IGNORE INTO setting (key, value) VALUES ('map_source', 'kartverket_topo'), ('route_source', 'ors'),
+  ('ors_api_key', ''), ('start_address', ''), ('start_lat', ''), ('start_lon', ''), ('visit_minutes', '45'),
+  ('departure', '08:00'), ('google_links', 'pc');
+""".replace("{now}", _NOW)
+
+
+def _v5(conn: sqlite3.Connection) -> None:
+    for statement in _statements(_V5_SQL):
+        conn.execute(statement)
+    background = conn.execute("SELECT value FROM setting WHERE key = 'map_background'").fetchone()
+    if background and background[0] == "osm":
+        conn.execute("UPDATE setting SET value = 'osm' WHERE key = 'map_source'")
+    conn.execute("DELETE FROM setting WHERE key IN ('map_background', 'google_maps_api_key')")
+    row = conn.execute("SELECT id FROM tag_categories WHERE role = 'fruit'").fetchone()
+    if row:
+        names = {r[0].casefold() for r in conn.execute("SELECT name FROM tag_values WHERE category_id = ?", (row[0],))}
+        if "morell" not in names:
+            order = conn.execute("SELECT coalesce(max(sort_order), 0) + 1 FROM tag_values WHERE category_id = ?",
+                                 (row[0],)).fetchone()[0]
+            conn.execute("INSERT INTO tag_values (category_id, name, sort_order) VALUES (?, 'Morell', ?)",
+                         (row[0], order))
+
+
 Migration = Union[str, Callable[[sqlite3.Connection], None]]
 
 # Append only. Never edit a migration that has shipped; add a new one.
-MIGRATIONS: list[Migration] = [_SCHEMA_V1, _V2_SETTINGS, _V3_FRUIT, _v4]
+MIGRATIONS: list[Migration] = [_SCHEMA_V1, _V2_SETTINGS, _V3_FRUIT, _v4, _v5]
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

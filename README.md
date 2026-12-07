@@ -31,8 +31,8 @@ og vises med GitHub Pages (Settings → Pages → branch `main`, mappe `/docs`).
 
 ### Publisere en ny versjon
 
-1. Sett versjonen i `kundedb/__init__.py` (f.eks. `0.2.1`), commit og push.
-2. `git tag v0.2.1 && git push origin v0.2.1`
+1. Sett versjonen i `kundedb/__init__.py` (f.eks. `0.3.1`), commit og push.
+2. `git tag v0.3.1 && git push origin v0.3.1`
 3. Arbeidsflyten **Windows-bygg** (`.github/workflows/windows-build.yml`) gjør resten:
    - kjører testene og bygger med PyInstaller;
    - pakker ut zip-filen og kjører `--selftest` uten Python på PATH, to ganger;
@@ -66,6 +66,17 @@ Første gang versjon 0.2 åpner en database fra 0.1, gjøres den om (skjemaversj
 
 Vil du være ekstra trygg, kopierer du hele datamappen før du starter den nye versjonen.
 
+## Oppgradere fra versjon 0.2
+
+Versjon 0.3 legger til ruteplanlegging (skjemaversjon 4 → 5, med kopi `for_v5` i `backups/` først):
+
+- Nye tabeller for lagrede ruter og for kjøretider som er hentet (de huskes i 30 dager).
+- **Morell** er en egen frukt, ikke lenger det samme som Kirsebær. «Moreller» og «surkirsebær» i Excel blir
+  Morell. Har du importert moreller med versjon 0.2, står de som Kirsebær – rett dem i kundekortet eller importer
+  Excel-filen på nytt.
+- Kartet bruker **Kartverkets kart** som standard. Muligheten for Google Maps med API-nøkkel er fjernet: alt er
+  gratis, og Google Maps åpnes bare som vanlige lenker i nettleseren.
+
 ## Importere Excel-filen din
 
 1. Velg **Fil → Importer fra Excel…** og velg .xlsx-filen.
@@ -96,7 +107,7 @@ Detaljer om innholdet:
 - **Ledende nuller:** Postnummer, Kommunenr, Org.nr og Telefon lagres som tekst. Har Excel lagret
   postnummer 0150 som tallet 150, blir det rettet til 0150 (det samme gjelder kommunenr).
 - **Tagger:** flere verdier skilles med komma eller semikolon. Frukt forstår også flertall og andre
-  skrivemåter, f.eks. «epler og plommer», «Pære/Plomme», «moreller» (= Kirsebær).
+  skrivemåter, f.eks. «epler og plommer», «Pære/Plomme», «moreller» (= Morell, ikke Kirsebær).
 - **Firma med «, region» til slutt** (f.eks. fra et gammelt Excel-ark): er regionen allerede en Region-tagg,
   fjernes den fra Firma og blir taggen. Da finner importen den samme kunden igjen.
 - **Gnr og bnr** kan skrives som `12/3`, `12/3/0`, `12-3`, `gnr 12 bnr 3`, `4642-12/3`, eller flere adskilt med
@@ -114,20 +125,23 @@ kundekortet i midten og kartet til høyre.
   bryteren **Kart**, *Rediger (F2)* og *+ Ny kunde (F10)*.
 - **Utvalg av kunder:**
   - Klikk på en **status** til venstre (Alle kunder, Medlem, …) for å vise bare den.
-  - Kryss av og velg **Region**, **Frukt** eller en annen **Tagg** i boksen. Hvilke kategorier som står der,
-    velger du under *Innstillinger → Tagger*.
-  - **Flere kriterier…** gir felt + operator + verdi, kombinert med OG/ELLER. For status: *er*, *er ikke*,
-    *er tom*. For tagger: *har tagg*, *har ikke tagg*, *er tom* (ingen tagg i kategorien).
+  - Kryss av og velg **Kommune**, **Region**, **Frukt** eller en annen **Tagg** i boksen. Hvilke taggkategorier
+    som står der, velger du under *Innstillinger → Tagger*.
+  - **Kommune** finnes ut fra Kommunenr, med dagens kommunenavn (en liste over alle 357 kommuner følger med
+    programmet). Gamle kommunenummer fra før 2020 og 2024 gjelder også: 0821 Bø og 3817 blir Midt-Telemark.
+  - **Flere kriterier…** gir felt + operator + verdi, kombinert med OG/ELLER. For status og kommune: *er*,
+    *er ikke*, *er tom*. For tagger: *har tagg*, *har ikke tagg*, *er tom* (ingen tagg i kategorien).
+  - **Kryss av treff** krysser av alle kundene i utvalget (status + kriterier + tagger + søk).
   - Alt dette sammen er utvalget. **Lagre utvalg** gir det et navn; finn det igjen under
     *Utvalg → Lagrede utvalg*. Lagrede utvalg virker også etter at en tagg har fått nytt navn eller er slått
     sammen.
 - **Kundelisten:** kryss av i ruten (eller trykk mellomrom) for å velge kunder til e-post, mobilnumre, PDF,
-  Excel og kartrute. Ruten øverst krysser av hele utvalget. Avkrysningen beholdes når utvalget endres.
+  Excel og ruteplanlegging. Ruten øverst krysser av hele utvalget. Avkrysningen beholdes når utvalget endres.
 - **Kundekortet:**
   - Leses bare, til du trykker **Rediger** (F2). Da kan alt endres; **Lagre** (Ctrl/Cmd+S) eller **Avbryt** (Esc).
     Går du til en annen kunde med ulagrede endringer, blir du spurt.
   - Seksjonene: Kunde, Adresse og eiendom (med koordinater og *Hent på nytt*), Kontakt (samtykke til e-post med
-    dato, *Send e-post*, *Kopier nr.*), Tagger, Kontaktlogg og Notater.
+    dato, *Kopier e-postadresse*, *Kopier nr.*), Tagger, Kontaktlogg og Notater.
   - **Kontaktlogg:** *+ Ny oppføring* (dato, type, tekst, timer) lagres med en gang. Dobbeltklikk for å endre.
   - *Sist endret … av … · Historikk* viser alle endringer på kunden: hvem, når, felt, før og etter.
   - Nederst: *Vis i Google Maps*, *Kundekort (PDF)*, *Slett kunde…*.
@@ -144,7 +158,8 @@ kundekortet i midten og kartet til høyre.
 - **Eksporter…** (menyen *Fil*): avkryssede, utvalget eller alle. Kolonnene er de samme som ved import, så filen
   kan importeres igjen. Koordinater og notater er valgfrie.
 - **Innstillinger:** *Statuser og farger* (navn, farger, rekkefølge), *Tagger* (kategorier og tagger: ny, nytt
-  navn, slå sammen, slett, med antall kunder per tagg), *Brukernavn*, *Kart og Google-nøkkel*.
+  navn, slå sammen, slett, med antall kunder per tagg), *Brukernavn*, *Kart* (bakgrunnskart) og
+  *Ruteplanlegging* (nøkkel, startadresse, besøkstid, avreise, lenker).
 - **Backup** (menyen *Fil*): det tas en backup ved hver oppstart, og du kan ta en selv med *Ta backup nå*.
   *Gjenopprett fra backup…* lagrer databasen slik den er nå før den erstattes, så du kan angre.
 
@@ -173,16 +188,58 @@ Slik fungerer oppslagene:
 ## Kart
 
 - **Kartet i vinduet** (bryteren *Kart*, huskes til neste gang) viser kundene i utvalget som har koordinater:
-  åpen kunde = oransje ring, avkrysset = fylt grønn, andre = grønn ring. Klikk på en nål for å åpne kunden.
-  Kartbildene hentes fra OpenStreetMap; uten internett sier kartet fra, og resten av programmet virker.
+  åpen kunde = oransje, avkrysset = mørk grønn, andre = lys grønn, alle med hvit kant. Hold musen over en nål for å
+  se navnet, og klikk for å åpne kunden. *Vis alle* zoomer til utvalget, *Sentrer på valgt kunde* til den åpne
+  kunden.
+- **Bakgrunnskart:** Kartverket topo (standard), Kartverket gråtone eller OpenStreetMap – velg øverst i kartet
+  eller under *Innstillinger → Kart*. Svarer ikke kartet, prøver programmet det neste og sier fra. Uten internett
+  sier kartet fra, og resten av programmet virker. Alt er gratis.
 - **Åpne stort kart** lager et kart over de avkryssede kundene (eller utvalget) og åpner det i nettleseren
-  (Leaflet med Kartverket topo eller OpenStreetMap, farge per status, tegnforklaring og popup med
-  «Åpne i Google Maps»).
+  (Leaflet med de samme bakgrunnskartene, farge per status, tegnforklaring og popup med «Åpne i Google Maps»).
 - **Eksporter KML…** lager en fil du kan importere i Google My Maps (mymaps.google.com: lag et nytt kart og
   velg *Importer*).
-- **Rute i Google Maps** åpner en kjørerute gjennom de avkryssede kundene, i listens rekkefølge (maks 10 stopp).
-- Valgfritt: legg inn en **Google Maps API-nøkkel** under **Innstillinger → Kart og Google-nøkkel…**. Da lages det
-  store kartet med Google Maps i stedet. Nøkkelen skrives inn i kartfilen, så ikke del den filen.
+
+## Ruteplanlegging
+
+Eksempel: alle morelldyrkere i Midt-Telemark.
+
+1. Velg **Kommune = Midt-Telemark** og **Frukt = Morell** i *Utvalg av kunder*, og trykk **Kryss av treff**.
+2. Trykk **Planlegg rute (N avkryssede)** under kundelisten (eller *Kart → Planlegg rute*). Fanen **Rute** åpnes
+   til høyre. Kunder uten koordinater står listet med knappen *Hent koordinater*.
+3. Programmet finner **raskeste rekkefølge** og viser ankomsttid, kjøretid fra forrige stopp og besøkstid for
+   hvert stopp, og totalt antall km, kjøretid og når du er ferdig. Kartet viser nummererte nåler og ruten.
+4. Endre rekkefølgen ved å **dra** et stopp, eller med **↑/↓**. Programmet regner om med en gang og viser
+   forskjellen: «Din rekkefølge: 3 t 40 min (+12 min mot raskeste)». **Lås** holder et stopp på plassen når du
+   trykker *Optimaliser (raskeste)*. **✕** tar stoppet ut av ruten. Dobbeltklikk på andre linje for å endre
+   besøkstiden for ett stopp. *Tilbakestill* fjerner låser og egne besøkstider og går tilbake til raskeste.
+5. **Endre ▾** øverst: start (startadressen fra innstillingene, eller en annen adresse), slutt (tilbake til
+   start, hos siste kunde, eller en annen adresse), dato, avreise og besøkstid.
+6. **Eksporter:**
+   - *Åpne i Google Maps*: ruten i den rekkefølgen du har valgt (gratis lenke, ingen nøkkel). Google Maps tar
+     inntil 9 mellomstopp per lenke på PC (3 på mobil, velg under *Innstillinger → Ruteplanlegging*), så lange
+     ruter deles i «Del 1», «Del 2» … der hver del starter der forrige sluttet. *Kopier lenke* finnes for hver del.
+   - *Kjøreliste (PDF)*: rekkefølge, ankomst, firma, navn, adresse, telefon og notat, totalen, og lenkene som
+     klikkbare lenker og QR-koder.
+   - *Excel*, *GPX* (GPS) og *KML* (Google My Maps).
+7. **Lagre rute** (navn og dato) og *Lagrede ruter…* for å åpne den igjen. **Marker besøkt** legger en
+   *Besøk*-oppføring datert rutens dag i kontaktloggen til alle stoppene (du blir spurt først).
+
+**Kjøretider:**
+
+- Med en **gratis nøkkel fra OpenRouteService** får du virkelige kjøretider langs veiene:
+  1. Gå til <https://openrouteservice.org> og velg **Sign up**. Lag en konto (gratis, ingen betalingskort).
+  2. Logg inn. I **Dashboard** finner du nøkkelen (*API key* / *token*). Kopier den.
+  3. I programmet: **Innstillinger → Ruteplanlegging…**, lim inn nøkkelen og trykk **Test nøkkel**. Da står det
+     hvor mange forespørsler du har igjen i dag.
+- Gratisplanen har en daglig kvote og en grense per minutt (se kontoen din). Programmet samler forespørslene
+  (én avstandstabell for hele ruten, og én for ruten på kartet), husker svarene i 30 dager, og bruker ingen nye
+  forespørsler når du bare endrer rekkefølgen. Er kvoten brukt opp, sier programmet fra og bruker omtrentlige tider.
+- **Uten nøkkel, eller uten nett:** omtrentlige tider (luftlinje × 1,3 i 60 km/t), merket «Omtrentlig
+  (luftlinje)», og rette streker på kartet.
+- **Startadressen** legges inn under *Innstillinger → Ruteplanlegging* og slås opp hos Kartverket (*Finn*).
+- Til OpenRouteService sendes bare koordinatene for stoppene – ingen navn, telefon eller e-post.
+- Nøkkelen lagres bare i databasen i datamappen (og dermed også i backupene der). Den står aldri i loggen,
+  i eksporter eller i kildekoden.
 
 ## Personvern og datamappe
 
@@ -197,7 +254,7 @@ Kundedataene er personopplysninger. Slik er det ordnet:
 
 | Fil / mappe | Innhold |
 |---|---|
-| `kundedatabase.db` | Kunder, statuser, tagger, kontaktlogg, endringshistorikk, lagrede utvalg og innstillinger (SQLite) |
+| `kundedatabase.db` | Kunder, statuser, tagger, kontaktlogg, endringshistorikk, lagrede utvalg og ruter, hentede kjøretider og innstillinger (SQLite) |
 | `backups/` | Kopi ved hver oppstart, før hver import og når du ber om det (de 10 nyeste beholdes); kopier før en oppgradering (`for_v4`) slettes aldri automatisk |
 | `export/` | Standardmappe for eksport og PDF; kartfilene `kart_*.html` (de 10 nyeste beholdes) |
 | `kundedatabase.log` | Feillogg |

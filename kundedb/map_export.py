@@ -1,10 +1,9 @@
-"""Maps of a selection of customers: a local HTML map (Leaflet, or Google Maps JS with an API key) and KML
-for Google My Maps. Pure: returns text; the UI writes the file and opens the browser.
+"""Maps of a selection of customers: a local HTML map (Leaflet with the free map sources in map_sources) and KML
+for Google My Maps. Pure: returns text; the UI writes the file and opens the browser. No paid map APIs.
 
 Customer data goes into the page as JSON (with "</" escaped) and popups are built with textContent, so
 names and notes can never inject HTML or script. The page needs internet for the map library and tiles.
-Verified Nov 2026: Kartverket topo tiles https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/
-{z}/{y}/{x}.png (from WMTSCapabilities), OpenStreetMap standard tiles, Leaflet 1.9.4 with SRI hashes.
+Leaflet 1.9.4 with SRI hashes (verified Nov 2026). Tile URLs: see map_sources.
 """
 
 from __future__ import annotations
@@ -15,21 +14,13 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from html import escape
 from pathlib import Path
-from urllib.parse import urlencode
 
+from . import map_sources
 from .geocode import google_maps_url
 from .models import Customer, Lookups
 
-BACKGROUNDS: dict[str, str] = {"kartverket": "Kartverket topografisk kart", "osm": "OpenStreetMap"}
-TILES = {
-    "kartverket": ("https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png",
-                   "&copy; <a href=\"https://www.kartverket.no/\">Kartverket</a>", 18),
-    "osm": ("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-            "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a>-bidragsytere", 19),
-}
 LEAFLET_JS = ("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=")
 LEAFLET_CSS = ("https://unpkg.com/leaflet@1.9.4/dist/leaflet.css", "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=")
-GOOGLE_JS = "https://maps.googleapis.com/maps/api/js"
 
 # Pins are coloured by status (the status's text colour, editable under Innstillinger → Statuser og farger).
 NO_CATEGORY = "Uten status"
@@ -171,10 +162,12 @@ def _page(title: str, head: str, body_script: str) -> str:
 
 
 def leaflet_html(pins: list[Pin], missing: list[Customer], legend: dict[str, tuple[str, str]],
-                 background: str = "kartverket", title: str = "Kundekart") -> str:
+                 background: str = map_sources.DEFAULT, title: str = "Kundekart") -> str:
+    """The large map in the browser: Leaflet with the free map sources (switchable in the map)."""
     data = _common(title, pins, missing, legend)
-    layers = {BACKGROUNDS[k]: {"url": url, "attribution": attr, "maxZoom": zoom} for k, (url, attr, zoom) in TILES.items()}
-    first = BACKGROUNDS.get(background, BACKGROUNDS["kartverket"])
+    layers = {src.label: {"url": src.url, "attribution": src.attribution_html, "maxZoom": src.max_zoom}
+              for src in map_sources.fallback_order(background)}
+    first = map_sources.get(background).label
     head = (f'<link rel="stylesheet" href="{LEAFLET_CSS[0]}" integrity="{LEAFLET_CSS[1]}" crossorigin="">\n'
             f'<script src="{LEAFLET_JS[0]}" integrity="{LEAFLET_JS[1]}" crossorigin=""></script>')
     script = f"""const DATA = {_json(data)};
@@ -189,37 +182,6 @@ const markers = DATA.pins.map(p => L.circleMarker([p.lat, p.lon], {{radius: 8, c
   fillColor: p.colour, fillOpacity: 0.9}}).bindPopup(popup(p)).bindTooltip(p.title).addTo(map));
 if (markers.length) map.fitBounds(L.featureGroup(markers).getBounds().pad(0.15), {{maxZoom: 14}});
 else map.setView([64.5, 12.0], 5);
-panels();
-"""
-    return _page(title, head, script)
-
-
-def google_html(pins: list[Pin], missing: list[Customer], legend: dict[str, tuple[str, str]], api_key: str,
-                title: str = "Kundekart") -> str:
-    """Google Maps JS API (AdvancedMarkerElement with coloured pins). Needs a key with Maps JavaScript API."""
-    data = _common(title, pins, missing, legend)
-    src = GOOGLE_JS + "?" + urlencode({"key": api_key, "callback": "initMap", "libraries": "marker", "v": "weekly",
-                                       "loading": "async"})
-    head = f'<script async src="{escape(src)}"></script>'
-    script = f"""const DATA = {_json(data)};
-{_SHARED_JS}
-async function initMap() {{
-  const {{Map, InfoWindow}} = await google.maps.importLibrary('maps');
-  const {{AdvancedMarkerElement, PinElement}} = await google.maps.importLibrary('marker');
-  const map = new Map(document.getElementById('map'), {{center: {{lat: 64.5, lng: 12.0}}, zoom: 5,
-    mapId: 'DEMO_MAP_ID', mapTypeControl: true}});
-  const info = new InfoWindow();
-  const bounds = new google.maps.LatLngBounds();
-  for (const p of DATA.pins) {{
-    const pin = new PinElement({{background: p.colour, borderColor: '#222', glyphColor: '#fff'}});
-    const marker = new AdvancedMarkerElement({{map, position: {{lat: p.lat, lng: p.lon}}, content: pin.element,
-      title: p.title}});
-    marker.addListener('click', () => {{ info.setContent(popup(p)); info.open({{map, anchor: marker}}); }});
-    bounds.extend({{lat: p.lat, lng: p.lon}});
-  }}
-  if (DATA.pins.length) {{ map.fitBounds(bounds, 60); if (DATA.pins.length === 1) map.setZoom(14); }}
-}}
-window.initMap = initMap;
 panels();
 """
     return _page(title, head, script)

@@ -5,11 +5,12 @@ __pycache__/
 .venv/
 
 # Customer data – personal data, never commit
-data/
+/data/
 *.db
 *.db-journal
 *.xlsx
 *.kml
+*.gpx
 kart_*.html
 *.log
 utvalg.json

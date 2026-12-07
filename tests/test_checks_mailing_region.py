@@ -37,8 +37,6 @@ def test_email_list_skips_and_reports():
     text, missing = mailing.phone_list([Customer(phone="912 34 567"), Customer(), Customer(phone="912  34 567"),
                                         Customer(phone="+47 1")])
     assert (text, missing) == ("912 34 567\n+47 1", 1)
-    assert mailing.mailto_url(Customer(email="kari+x@b.no")) == "mailto:kari+x@b.no"
-    assert mailing.mailto_url(Customer()) is None
 
 
 def test_region_candidates_preview():

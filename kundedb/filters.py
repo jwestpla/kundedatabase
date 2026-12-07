@@ -3,6 +3,7 @@
 A criterion is [felt] [operator] [verdi]:
   text fields     inneholder, er lik, starter med, er ikke, er tom, er ikke tom, en av (comma separated)
   Status          er / er ikke (one of the chosen statuses), er tom (no status), er ikke tom
+  Kommune         er / er ikke (one of the chosen municipalities, by today's kommunenr), er tom (unknown)
   Tagg: <kategori> har tagg / har ikke tagg (any of the chosen values), er tom (no value in the category),
                   er ikke tom
 
@@ -20,6 +21,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import kommuner
 from .models import FIELD_LABELS, GEOCODE_SOURCES, OTHER_LABELS, Customer, Lookups, ROLE_FRUIT
 from .validation import fruit_names
 
@@ -34,6 +36,8 @@ NO_VALUE: frozenset[str] = frozenset({EMPTY, NOT_EMPTY})
 AND, OR = "OG", "ELLER"
 
 STATUS = "status"
+KOMMUNE = "kommune"  # derived from kommunenr; ids are today's kommunenr as int (4020)
+ID_FIELDS = (STATUS, KOMMUNE)
 TAG_PREFIX = "tag:"
 NO_STATUS = "none"  # Selection.status: customers without a status
 
@@ -63,12 +67,12 @@ def tag_category(field_key: str) -> int | None:
 
 def field_options(lk: Lookups) -> list[tuple[str, str]]:
     """All fields a criterion can use: (key, label)."""
-    return [*TEXT_FIELDS, (STATUS, OTHER_LABELS["status"]),
+    return [*TEXT_FIELDS, (STATUS, OTHER_LABELS["status"]), (KOMMUNE, "Kommune"),
             *((tag_field(c.id), f"Tagg: {c.name}") for c in lk.categories)]
 
 
 def operators_for(field_key: str) -> tuple[str, ...]:
-    if field_key == STATUS:
+    if field_key in ID_FIELDS:
         return STATUS_OPERATORS
     if tag_category(field_key) is not None:
         return TAG_OPERATORS
@@ -83,6 +87,11 @@ def field_text(c: Customer, key: str) -> str:
         return GEOCODE_SOURCES.get(c.geocode_source or "", "")
     value = getattr(c, key, None)
     return "" if value is None else str(value)
+
+
+def kommune_id(c: Customer) -> int | None:
+    k = kommuner.lookup(c.kommunenr)
+    return int(k.nr) if k else None
 
 
 def _items(value: str) -> set[str]:
@@ -101,13 +110,15 @@ class Criterion:
         cat = tag_category(self.field)
         if self.field == STATUS:
             return {i for i in self.ids if i in lk.status_by_id}
+        if self.field == KOMMUNE:
+            return {i for i in self.ids if kommuner.lookup(str(i))}
         if cat is not None:
             return {i for i in self.ids if lk.category_of(i) == cat}
         return set()
 
     def complete(self, lk: Lookups) -> bool:
         cat = tag_category(self.field)
-        if self.field == STATUS or cat is not None:
+        if self.field in ID_FIELDS or cat is not None:
             if self.operator not in operators_for(self.field):
                 return False
             if cat is not None and cat not in lk.category_by_id:
@@ -129,6 +140,12 @@ class Criterion:
             if op == NOT_EMPTY:
                 return c.status_id in lk.status_by_id
             hit = c.status_id in self.live_ids(lk)
+            return hit if op == IS else not hit
+        if self.field == KOMMUNE:
+            kid = kommune_id(c)
+            if op in NO_VALUE:
+                return (kid is None) == (op == EMPTY)
+            hit = kid in self.live_ids(lk)
             return hit if op == IS else not hit
         cat = tag_category(self.field)
         if cat is not None:
@@ -162,6 +179,8 @@ class Criterion:
             return f"{label} {self.operator}"
         if self.field == STATUS:
             names = [lk.status_name(i) for i in self.ids if i in lk.status_by_id]
+        elif self.field == KOMMUNE:
+            names = [kommuner.name(str(i)) for i in self.ids if kommuner.lookup(str(i))]
         elif tag_category(self.field) is not None:
             names = [lk.value_by_id[i].name for i in self.ids if i in lk.value_by_id]
         else:
@@ -170,7 +189,7 @@ class Criterion:
 
     def to_dict(self) -> dict:
         d: dict = {"field": self.field, "operator": self.operator}
-        if self.field == STATUS or tag_category(self.field) is not None:
+        if self.field in ID_FIELDS or tag_category(self.field) is not None:
             d["ids"] = list(self.ids)
         else:
             d["value"] = self.value
@@ -268,6 +287,7 @@ def search_matches(c: Customer, query: str, lk: Lookups | None = None) -> bool:
     if not words:
         return True
     parts = [fold(field_text(c, key)) for key, _ in TEXT_FIELDS]
+    parts.append(fold(kommuner.name(c.kommunenr)))
     if lk is not None:
         parts.append(fold(lk.status_name(c.status_id)))
         parts += [fold(lk.value_by_id[t].name) for t in c.tag_ids if t in lk.value_by_id]

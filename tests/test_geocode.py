@@ -144,13 +144,32 @@ def test_parse_coordinates(text, expected):
     assert parse_coordinates(text) == expected
 
 
-def test_route_url():
-    from kundedb.geocode import route_url
+def test_find_place_free_text_and_fallbacks():
+    import json as _json
+    from urllib.parse import parse_qs, urlsplit
 
-    pts = [Customer(lat=59.0 + i, lon=10.0) for i in range(12)]
-    assert route_url(pts[:1]) is None
-    url = route_url([Customer(), *pts])
-    assert url.startswith("https://www.google.com/maps/dir/?api=1&origin=59.000000,10.000000")
-    assert "destination=68.000000,10.000000" in url  # the 10th point
-    assert url.count("|") == 7  # 8 waypoints
-    assert "waypoints" not in route_url(pts[:2])
+    from kundedb.geocode import Geocoder
+
+    calls = []
+
+    def getter(url):
+        q = parse_qs(urlsplit(url).query)
+        calls.append((urlsplit(url).path, q))
+        if "adresser" in url and q.get("sok") == ["Testvegen 1, Bø"]:
+            return _json.dumps({"adresser": [{"adressetekst": "Testvegen 1", "postnummer": "3800", "poststed": "BØ I TELEMARK",
+                                              "representasjonspunkt": {"lat": 59.41, "lon": 9.07}}]}).encode()
+        if "stedsnavn" in url:
+            return _json.dumps({"navn": [{"navneobjekttype": "Tettsted",
+                                          "representasjonspunkt": {"nord": 59.4, "øst": 9.06}}]}).encode()
+        return b'{"adresser": []}'
+
+    class NoWait:
+        def wait(self):
+            pass
+
+    g = Geocoder(getter=getter, limiter=NoWait())
+    point, text = g.find_place("Testvegen 1, Bø")
+    assert point == (59.41, 9.07) and text == "Testvegen 1, 3800 BØ I TELEMARK"
+    point, text = g.find_place("Bø")
+    assert point == (59.4, 9.06) and "tettsted" in text
+    assert g.find_place("  ") is None

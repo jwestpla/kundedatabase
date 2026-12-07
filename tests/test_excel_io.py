@@ -159,7 +159,7 @@ def test_status_and_tag_columns_merge(conn, tmp_path):
     by_name = {c.full_name: c for c in repo.list_customers(conn)}
     kari, ola = by_name["Kari Nordmann"], by_name["Ola Nordmann"]
     assert lk.tag_names(kari.tag_ids, frukt) == ["Eple", "Plomme", "Kirsebær"]
-    assert lk.tag_names(ola.tag_ids, frukt) == ["Kirsebær", "Bringebær"]
+    assert lk.tag_names(ola.tag_ids, frukt) == ["Morell", "Bringebær"]  # moreller = Morell, not Kirsebær
     assert lk.status_name(ola.status_id) == "Støttemedlem"
     # an old 11-column file without Kategori values does not touch status or tags
     old_row = [*ROW_A[:2], "", *ROW_A[3:]]

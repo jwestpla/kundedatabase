@@ -8,7 +8,7 @@ from tkinter import ttk
 from typing import TYPE_CHECKING
 
 from ...filters import (
-    AND, CONTAINS, NO_VALUE, ONE_OF, OR, STATUS, Criterion, FilterSpec, field_options, operators_for, tag_category,
+    AND, CONTAINS, ID_FIELDS, KOMMUNE, NO_VALUE, ONE_OF, OR, STATUS, Criterion, FilterSpec, field_options, operators_for, tag_category,
 )
 from .base import Dialog
 
@@ -57,6 +57,10 @@ class _Row:
             self.op.set(ops[0] if ops[0] != CONTAINS or key not in (STATUS,) else ops[0])
         if key == STATUS:
             self.ids_by_name = {s.name: s.id for s in lk.statuses}
+        elif key == KOMMUNE:
+            from ... import kommuner
+
+            self.ids_by_name = {k.label: int(k.nr) for k in kommuner.all_kommuner()}
         elif (cat := tag_category(key)) is not None:
             self.ids_by_name = {v.name: v.id for v in lk.values_in(cat)}
         else:
@@ -74,7 +78,7 @@ class _Row:
             w.pack_forget()
         if self.op.get() in NO_VALUE:
             return
-        if self.ids_by_name or self.key() == STATUS or tag_category(self.key()) is not None:
+        if self.ids_by_name or self.key() in ID_FIELDS or tag_category(self.key()) is not None:
             self.choice.pack(side="left")
         else:
             self.entry.pack(side="left")
@@ -84,7 +88,7 @@ class _Row:
 
     def criterion(self) -> Criterion:
         key = self.key()
-        if key == STATUS or tag_category(key) is not None:
+        if key in ID_FIELDS or tag_category(key) is not None:
             vid = self.ids_by_name.get(self.value.get())
             return Criterion(key, self.op.get(), ids=[vid] if vid is not None else [])
         return Criterion(key, self.op.get(), self.value.get())

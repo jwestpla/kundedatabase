@@ -84,6 +84,10 @@ def _context() -> ssl.SSLContext:
 def http_get(url: str) -> bytes:
     """Body of a GET. 4xx (except 429) gives b'' (= nothing found); other problems raise GeocodeUnavailable."""
     host = urlsplit(url).hostname or url
+    from .config import offline
+
+    if offline():
+        raise GeocodeUnavailable("Nettverk er slått av (selvtest).")
     request = Request(url, headers={"User-Agent": f"Kundedatabase/{__version__}", "Accept": "application/json"})
     try:
         with urlopen(request, timeout=TIMEOUT_S, context=_context()) as response:
@@ -182,6 +186,25 @@ class Geocoder:
                     return point, text.strip(" ,"), fuzzy
         return None
 
+    def find_place(self, text: str) -> tuple[tuple[float, float], str] | None:
+        """A free-text address ("Storgata 1, 3800 Bø"), a postcode or a place name: (point, what was found).
+        Used for the route's start address. Raises GeocodeUnavailable when offline."""
+        text = " ".join((text or "").split())
+        if not text:
+            return None
+        for fuzzy in (False, True):
+            params = {"sok": text, "treffPerSide": 1, "utkoordsys": EPSG, **({"fuzzy": "true"} if fuzzy else {})}
+            for hit in self._json(ADRESSE_URL, params).get("adresser") or []:
+                point = _point(hit.get("representasjonspunkt"))
+                if point:
+                    found = f"{hit.get('adressetekst', '')}, {hit.get('postnummer', '')} {hit.get('poststed', '')}"
+                    return point, found.strip(" ,")
+        if is_four_digits(text):
+            hit = self.by_postcode(text)
+            return (hit[0], f"Postnummer {text}") if hit else None
+        place = self.by_place(text)
+        return (place[0], f"{text} ({place[1]})") if place else None
+
     def by_postcode(self, postcode: str) -> tuple[tuple[float, float], int] | None:
         """Median of the address points in the postcode, and how many addresses it is based on."""
         data = self._json(ADRESSE_URL, {"postnummer": postcode, "treffPerSide": POSTCODE_SAMPLE, "utkoordsys": EPSG,
@@ -270,18 +293,6 @@ _LINK_PATTERNS = (
 _NUM = r"[-+]?\d{1,3}(?:[.,]\d+)?"
 _PAIR_SPACED = re.compile(rf"^\(?\s*({_NUM})\s*(?:;|,\s+|\s+)\s*({_NUM})\s*\)?$")
 _PAIR_TIGHT = re.compile(r"^\(?\s*([-+]?\d{1,3}\.\d+),([-+]?\d{1,3}\.\d+)\s*\)?$")
-
-
-def route_url(customers: list[Customer], limit: int = 10) -> str | None:
-    """Google Maps directions through up to `limit` customers with coordinates, in the given order
-    (origin, waypoints, destination). None with fewer than two."""
-    points = [f"{c.lat:.6f},{c.lon:.6f}" for c in customers if c.has_coordinates][:limit]
-    if len(points) < 2:
-        return None
-    params = {"api": "1", "origin": points[0], "destination": points[-1], "travelmode": "driving"}
-    if len(points) > 2:
-        params["waypoints"] = "|".join(points[1:-1])
-    return "https://www.google.com/maps/dir/?" + urlencode(params, safe=",|")
 
 
 def parse_number(text: str | None) -> float | None:

@@ -8,7 +8,7 @@ LK = Lookups(
     [Status(1, "Medlem", "#fff", "#000", 1), Status(2, "Støttemedlem", "#fff", "#000", 2)],
     [TagCategory(10, "Region", 1, True, "region"), TagCategory(20, "Frukt", 2, True, "fruit")],
     [TagValue(11, 10, "Østafjells"), TagValue(12, 10, "Rogaland"), TagValue(21, 20, "Eple"),
-     TagValue(22, 20, "Plomme"), TagValue(23, 20, "Kirsebær")],
+     TagValue(22, 20, "Plomme"), TagValue(23, 20, "Kirsebær"), TagValue(24, 20, "Morell")],
 )
 A = Customer(id=1, company="Testgård AS", status_id=1, postcode="1430", place="Ås", notes="Har tunnel",
              tag_ids=frozenset({11, 21}))
@@ -109,6 +109,36 @@ def test_legacy_filters_are_converted():
     crits = selection.advanced.criteria
     assert selection.advanced.combine == OR
     assert crits[0] == Criterion(STATUS, IS, ids=[1])
-    assert crits[1] == Criterion(FRUKT, HAS_TAG, ids=[22, 23])
+    assert crits[1] == Criterion(FRUKT, HAS_TAG, ids=[22, 24])
     assert crits[2] == Criterion("postcode", STARTS, "14")
     assert notes == ["Kategori starter med «M»"]
+
+
+def test_kommune_field_uses_todays_number():
+    from kundedb.filters import KOMMUNE
+
+    a = Customer(id=1, kommunenr="4020")
+    old = Customer(id=2, kommunenr="0821")  # Bø i Telemark, now Midt-Telemark
+    other = Customer(id=3, kommunenr="3218")
+    unknown = Customer(id=4)
+    people = (a, old, other, unknown)
+
+    def ids(op, *nrs):
+        spec = FilterSpec([Criterion(KOMMUNE, op, ids=list(nrs))])
+        return [c.id for c in people if spec.matches(c, LK)]
+
+    assert ids(IS, 4020) == [1, 2]
+    assert ids(IS_NOT, 4020) == [3, 4]
+    assert ids(EMPTY) == [4] and ids(NOT_EMPTY) == [1, 2, 3]
+    assert FilterSpec([Criterion(KOMMUNE, IS, ids=[9999])]).is_empty(LK)
+    assert "Midt-Telemark" in Criterion(KOMMUNE, IS, ids=[4020]).describe(LK)
+    assert search_matches(old, "midt-telemark", LK)
+    combined = Selection(status=None, quick=[Criterion(KOMMUNE, IS, ids=[4020])],
+                         advanced=FilterSpec([Criterion(FRUKT, HAS_TAG, ids=[21])]))
+    assert [c.id for c in (replace_tags(a, {21}), replace_tags(old, {22})) if combined.matches(c, LK)] == [1]
+
+
+def replace_tags(c, tags):
+    from dataclasses import replace
+
+    return replace(c, tag_ids=frozenset(tags))

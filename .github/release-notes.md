@@ -14,6 +14,9 @@ Veiledning: https://{OWNER}.github.io/{NAME}/
 
 Kundedataene lagres bare på din PC, i `%APPDATA%\Kundedatabase`. Har du en eldre versjon, beholdes kundene.
 
-**Fra versjon 0.1:** første start gjør om databasen (Kategori blir status, Frukt blir tagger). En kopi lagres først
-i `%APPDATA%\Kundedatabase\backups` (navnet slutter på `for_v4`). Vil du være ekstra trygg, kopierer du mappen
+**Fra versjon 0.1 eller 0.2:** første start gjør om databasen. En kopi lagres først i
+`%APPDATA%\Kundedatabase\backups` (navnet slutter på `for_v4` eller `for_v5`). Vil du være ekstra trygg, kopierer du mappen
 `%APPDATA%\Kundedatabase` et annet sted før du starter den nye versjonen.
+
+**Nytt i 0.3:** ruteplanlegging (raskeste rekkefølge, egen rekkefølge, kjøreliste, Google Maps-lenker, GPX/KML),
+kommune som utvalgskriterium, Kartverkets kart, Morell som egen frukt og «Kopier e-postadresse».

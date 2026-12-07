@@ -12,6 +12,8 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import threading
+import time
 import traceback
 from logging.handlers import RotatingFileHandler
 
@@ -66,13 +68,79 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+SELFTEST_LIMIT_S = 120  # the whole self-test
+STEP_LIMIT_S = 60       # one step
+
+
+class _Selftest:
+    """Writes each step to selftest.log as it starts, and a watchdog thread that ends the process (exit code 3,
+    with a stack dump of all threads in the log) when a step or the whole test takes too long – so a hang on a
+    build machine shows where it stopped instead of blocking for ever."""
+
+    def __init__(self, path):
+        self.path = path
+        self.started = time.monotonic()
+        self.step_name = "oppstart"
+        self.step_started = self.started
+        self.done = threading.Event()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+
+    def line(self, text: str) -> None:
+        with open(self.path, "a", encoding="utf-8") as f:
+            f.write(text + "\n")
+        if sys.stdout is not None:
+            print(text, flush=True)
+
+    def step(self, name: str) -> None:
+        self.step_name, self.step_started = name, time.monotonic()
+        self.line(f"[{time.monotonic() - self.started:5.1f}s] {name}")
+
+    def watch(self) -> None:
+        def run() -> None:
+            while not self.done.wait(1.0):
+                now = time.monotonic()
+                over = (now - self.step_started > STEP_LIMIT_S and f"steget «{self.step_name}» tok over {STEP_LIMIT_S} s"
+                        or now - self.started > SELFTEST_LIMIT_S and f"selvtesten tok over {SELFTEST_LIMIT_S} s")
+                if over:
+                    import faulthandler
+
+                    self.line(f"TIDSAVBRUDD: {over}. Tråder:")
+                    with open(self.path, "a", encoding="utf-8") as f:
+                        faulthandler.dump_traceback(file=f, all_threads=True)
+                    self.line("FEIL")
+                    os._exit(3)
+
+        threading.Thread(target=run, daemon=True, name="selvtest-vakt").start()
+
+
+def _no_dialogs() -> None:
+    """In the self-test any message box or file dialog is an error (nobody is there to close it)."""
+    from tkinter import filedialog, simpledialog
+
+    def fail(*args, **kwargs):
+        raise RuntimeError(f"Uventet dialog i selvtesten: {args[:2]}")
+
+    for module, names in ((messagebox, ("showinfo", "showwarning", "showerror", "askyesno", "askyesnocancel",
+                                        "askokcancel", "askquestion", "askretrycancel")),
+                          (filedialog, ("askopenfilename", "asksaveasfilename", "askdirectory")),
+                          (simpledialog, ("askstring", "askinteger", "askfloat"))):
+        for name in names:
+            setattr(module, name, fail)
+
+
 def selftest() -> int:
-    """Headless check of a (packaged) installation, in a scratch database next to the real one."""
+    """Headless check of a (packaged) installation, in a scratch database next to the real one. No network."""
+    os.environ[config.OFFLINE_ENV] = "1"
     paths = config.get_paths()
-    lines = [f"Kundedatabase {__version__} selvtest", f"pakket={config.is_frozen()} python={sys.version.split()[0]}",
-             f"program={sys.executable}", f"datamappe={paths.data_dir}"]
+    t = _Selftest(paths.data_dir / "selftest.log")
+    t.watch()
+    for text in (f"Kundedatabase {__version__} selvtest", f"pakket={config.is_frozen()} python={sys.version.split()[0]}",
+                 f"program={sys.executable}", f"datamappe={paths.data_dir}"):
+        t.line(text)
     code = 1
     try:
+        t.step("database")
         config.ensure_dirs(paths)
         from kundedb import excel_io, lookups, pdf_card, repo
         from kundedb.models import Customer
@@ -86,39 +154,48 @@ def selftest() -> int:
                                               kommunenr="301", org_nr="923609016", gnr_bnr="12/3",
                                               status_id=lk.statuses[0].id,
                                               tag_ids={lk.values_in(lk.category_by_name("Frukt").id)[0].id}))
+        t.step("excel")
         xlsx = excel_io.export_customers(paths.export_dir / "selvtest.xlsx", repo.list_customers(conn), lk)
         summary = excel_io.import_customers(conn, excel_io.read_sheet(xlsx, lk=lk), excel_io.MERGE)
-        lines.append(f"excel: {xlsx.stat().st_size} byte, ny={summary.new} uendret={summary.unchanged}")
+        t.line(f"excel: {xlsx.stat().st_size} byte, ny={summary.new} uendret={summary.unchanged}")
         if summary.unchanged != 1 or repo.get_customer(conn, c.id).postcode != "0150":
             raise RuntimeError("Excel-eksport/import gir ikke samme kunde tilbake")
 
+        t.step("kart og KML")
         repo.save_geocode(conn, c.id, c.address_key(), 59.9, 10.75, "adresse", "selvtest")
         from kundedb import map_export
 
         pins, missing, legend = map_export.build_pins(repo.list_customers(conn), lk)
         html = map_export.leaflet_html(pins, missing, legend, title="Selvtest")
         kml = map_export.kml(pins, legend)
-        lines.append(f"kart: {len(pins)} pin, HTML {len(html)} tegn, KML {len(kml)} tegn")
+        t.line(f"kart: {len(pins)} pin, HTML {len(html)} tegn, KML {len(kml)} tegn")
+        t.step("pdf")
         pdf = pdf_card.write_cards(paths.export_dir / "selvtest.pdf", [pdf_card.Card(repo.get_customer(conn, c.id), [])],
                                    lk)
-        lines.append(f"pdf: {pdf.stat().st_size} byte")
+        t.line(f"pdf: {pdf.stat().st_size} byte")
         repo.save_settings(conn, {"user_name": "Selvtest", "offer_region_move": "0"})
+        extra = _selftest_extra(t, conn, paths)
 
+        t.step("pakker")
         import importlib
 
         for module in ("PIL.ImageTk", "requests", "tkintermapview", "ttkbootstrap", "reportlab"):
             importlib.import_module(module)  # bundled? (the map, the look, PDF)
 
+        t.step("hovedvindu")
+        _no_dialogs()
         from kundedb.ui.app_window import MainWindow
         from kundedb.ui.dialogs.export_dialog import ExportDialog
         from kundedb.ui.dialogs.settings_dialog import SettingsDialog
 
-        window = MainWindow(conn, paths, startup_tasks=False)
+        window = MainWindow(conn, paths, startup_tasks=False, selftest=True)
         window.update()
+        t.step("kartpanel (uten nett)")
         window.toggle_map(True)
         window.update()
         if window.map_panel.view is None:
             raise RuntimeError(f"Kartpanelet kunne ikke lages: {window.map_panel.error}")
+        t.step("dialoger")
         window.open_filter_builder()
         window.open_kontroll()
         window.card.start_edit()
@@ -127,19 +204,67 @@ def selftest() -> int:
         for dialog in (ExportDialog(window), SettingsDialog(window, conn)):
             dialog.update()
             dialog.destroy()
-        lines.append(f"vindu: {window.title()} – {len(window.customers)} kunde(r), kart={window.map_panel.view is not None}")
-        window.map_panel.stop()
+        _selftest_window_extra(t, window)
+        window.update()
+        if window.errors:
+            raise RuntimeError(f"Feil i vinduet: {window.errors[0]}")
+        t.line(f"vindu: {window.title()} – {len(window.customers)} kunde(r), kart={window.map_panel.view is not None}")
+        t.step("avslutter")
         window.destroy()
         conn.close()
         test_db.unlink(missing_ok=True)
-        xlsx.unlink(missing_ok=True)
-        pdf.unlink(missing_ok=True)
-        lines.append("OK")
+        for f in (xlsx, pdf, *extra):
+            f.unlink(missing_ok=True)
+        t.line("OK")
         code = 0
     except Exception:
-        lines.append(traceback.format_exc())
-        lines.append("FEIL")
-    return _write_log(paths, "selftest.log", lines, code)
+        t.line(traceback.format_exc())
+        t.line("FEIL")
+    t.done.set()
+    return code
+
+
+def _selftest_extra(t: _Selftest, conn, paths) -> list:
+    """Kommune list, route planning (estimate, no network), Google links and the driving list (PDF)."""
+    from kundedb import kommuner, repo, route_pdf, routes
+    from kundedb.models import Customer
+
+    t.step("kommuner")
+    if kommuner.name("4020") != "Midt-Telemark" or kommuner.lookup("0821").nr != "4020":
+        raise RuntimeError("Kommunelisten (kommuner.csv) mangler eller er feil")
+    t.step("ruteplanlegging (uten nett)")
+    stops = []
+    for i, (lat, lon) in enumerate(((59.41, 9.07), (59.45, 9.02), (59.38, 9.15))):
+        c = repo.save_customer(conn, Customer(company=f"Selvtest rute {i + 1}", kommunenr="4020"))
+        repo.save_geocode(conn, c.id, c.address_key(), lat, lon, "adresse", "selvtest")
+        stops.append(routes.PlanStop(repo.get_customer(conn, c.id)))
+    plan = routes.RoutePlan("Selvtest", start=routes.Place("Start", 59.40, 9.10), stops=stops)
+    known, rows = routes.plan_matrix(conn, plan.points(), use_service=False)
+    table = routes.finish_matrix(conn, plan.points(), known, {}, None, "selvtest")
+    order = routes.fastest_order(plan, table)
+    plan.stops = [plan.stops[i] for i in order]
+    sched = routes.schedule(plan, table)
+    links = routes.google_links(*routes.plan_points(plan))
+    pdf = route_pdf.write_driving_list(paths.export_dir / "selvtest_rute.pdf", plan, sched, links, "selvtest")
+    gpx = routes.export_gpx(plan)
+    t.line(f"rute: {len(sched.stops)} stopp, {sched.drive_m / 1000:.0f} km, {len(links)} lenke(r), "
+           f"pdf {pdf.stat().st_size} byte, gpx {len(gpx)} tegn")
+    return [pdf]
+
+
+def _selftest_window_extra(t: _Selftest, window) -> None:
+    """The route panel in the window (estimates, no network)."""
+    t.step("rutepanel")
+    window.check_visible()
+    window.plan_route()
+    panel = window.map_panel.route_panel
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline and not (panel.plan and panel.fastest_key == panel._key()):
+        window.update()
+        time.sleep(0.05)
+    if not panel.plan or not panel.plan.stops or panel.fastest_key != panel._key():
+        raise RuntimeError("Rutepanelet fant ikke raskeste rekkefølge")
+    t.line(f"rutepanel: {len(panel.plan.stops)} stopp – {panel.totals.cget('text')}")
 
 
 def geo_network_test() -> int:

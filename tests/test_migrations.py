@@ -20,13 +20,14 @@ V01_ROWS = [
 
 
 def test_fresh_database_gets_defaults(conn):
-    assert db.schema_version(conn) == db.SCHEMA_VERSION == 4
+    assert db.schema_version(conn) == db.SCHEMA_VERSION == 5
     lk = lookups.load(conn)
     assert [s.name for s in lk.statuses] == ["Medlem", "Støttemedlem", "Utmeldt medlem", "Rådgivningsenhet"]
     assert (lk.statuses[0].bg, lk.statuses[0].fg) == ("#E3F1E6", "#1F5A35")
     assert [(c.name, c.role, c.quick_filter) for c in lk.categories] == [("Region", "region", True),
                                                                           ("Frukt", "fruit", True)]
-    assert [v.name for v in lk.values_in(lk.category_by_name("Frukt").id)] == ["Eple", "Pære", "Plomme", "Kirsebær"]
+    assert [v.name for v in lk.values_in(lk.category_by_name("Frukt").id)] == ["Eple", "Pære", "Plomme", "Kirsebær",
+                                                                                  "Morell"]
     assert [t.name for t in lk.contact_types] == ["Besøk", "Telefon", "E-post", "Møte", "Annet"]
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
 
@@ -34,7 +35,7 @@ def test_fresh_database_gets_defaults(conn):
 def test_v01_database_is_migrated(tmp_path):
     conn = make_v01_db(tmp_path / "old.db", V01_ROWS)
     assert db.schema_version(conn) == 3
-    assert db.migrate(conn) == 4
+    assert db.migrate(conn) == 5
     lk = lookups.load(conn)
     # Kategori -> status, matching ignores case and spaces; unknown names become new statuses
     assert [s.name for s in lk.statuses] == ["Medlem", "Støttemedlem", "Utmeldt medlem", "Rådgivningsenhet",
@@ -67,7 +68,7 @@ def test_failed_migration_rolls_back(tmp_path, monkeypatch):
         db._v4(c)
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(db, "MIGRATIONS", [*db.MIGRATIONS[:3], broken])
+    monkeypatch.setattr(db, "MIGRATIONS", [*db.MIGRATIONS[:3], broken, *db.MIGRATIONS[4:]])
     with pytest.raises(RuntimeError):
         db.migrate(conn)
     assert db.schema_version(conn) == 3
@@ -78,11 +79,11 @@ def test_failed_migration_rolls_back(tmp_path, monkeypatch):
 def test_open_database_backs_up_before_upgrade(tmp_path):
     f = tmp_path / "kundedatabase.db"
     make_v01_db(f, V01_ROWS).close()
-    assert db.pending_version(f) == (3, 4)
+    assert db.pending_version(f) == (3, 5)
     conn = db.open_database(f, tmp_path / "backups", keep=2)
     conn.close()
     kept = [b for b in backup.list_backups(tmp_path / "backups") if b.kept]
-    assert len(kept) == 1 and kept[0].label == "for_v4"
+    assert len(kept) == 1 and kept[0].label == "for_v5"
     old = sqlite3.connect(kept[0].path)
     assert old.execute("SELECT max(version) FROM schema_version").fetchone()[0] == 3
     assert old.execute("SELECT count(*) FROM customer WHERE category IS NOT NULL").fetchone()[0] == 6
@@ -101,3 +102,23 @@ def test_newer_database_is_refused(tmp_path):
     conn.execute("INSERT INTO schema_version (version, applied_at) VALUES (99, 'x')")
     with pytest.raises(RuntimeError, match="nyere versjon"):
         db.migrate(conn)
+
+
+def test_v02_database_is_migrated_to_v03(tmp_path):
+    """Schema 4 (v0.2) -> 5: route tables, map source from the old background setting, Google key removed,
+    Morell added to the fruit category."""
+    conn = db.connect(tmp_path / "v02.db")
+    db.migrate(conn, upto=4)
+    conn.execute("UPDATE setting SET value = 'osm' WHERE key = 'map_background'")
+    conn.execute("UPDATE setting SET value = 'hemmelig' WHERE key = 'google_maps_api_key'")
+    c = repo.save_customer(conn, __import__("kundedb.models", fromlist=["Customer"]).Customer(company="A"))
+    assert db.migrate(conn) == 5
+    settings = repo.get_settings(conn)
+    assert settings["map_source"] == "osm" and "google_maps_api_key" not in settings
+    assert "map_background" not in settings and settings["visit_minutes"] == "45" and settings["ors_api_key"] == ""
+    lk = lookups.load(conn)
+    assert "Morell" in [v.name for v in lk.values_in(lk.category_by_role("fruit").id)]
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert {"travel_cache", "route_geometry_cache", "routes", "route_stops"} <= tables
+    assert repo.get_customer(conn, c.id).company == "A"
+    conn.close()

@@ -91,8 +91,10 @@ def test_delete_keeps_history_unless_erased(conn):
 
 
 def test_settings(conn):
-    assert repo.get_settings(conn) == {"map_background": "kartverket", "google_maps_api_key": "", "user_name": "",
-                                       "show_map": "1", "offer_region_move": "1"}
-    repo.save_settings(conn, {"google_maps_api_key": "abc", "map_background": "osm"})
-    assert repo.get_settings(conn)["google_maps_api_key"] == "abc"
-    assert repo.get_settings(conn)["map_background"] == "osm"
+    assert repo.get_settings(conn) == {
+        "user_name": "", "show_map": "1", "offer_region_move": "1", "map_source": "kartverket_topo",
+        "route_source": "ors", "ors_api_key": "", "start_address": "", "start_lat": "", "start_lon": "",
+        "visit_minutes": "45", "departure": "08:00", "google_links": "pc"}
+    repo.save_settings(conn, {"ors_api_key": "abc", "map_source": "osm"})
+    assert repo.get_settings(conn)["ors_api_key"] == "abc"
+    assert repo.get_settings(conn)["map_source"] == "osm"

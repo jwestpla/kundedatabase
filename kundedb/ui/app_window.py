@@ -31,7 +31,7 @@ from .. import (
 )
 from ..config import Paths
 from ..filters import NO_STATUS, FilterSpec, Selection, search_matches
-from ..geocode import google_maps_url, route_url
+from ..geocode import google_maps_url
 from ..models import Customer
 from . import theme
 from .customer_card import CustomerCard
@@ -58,7 +58,7 @@ def _sort_key(text: str) -> tuple:
 
 
 class MainWindow(tb.App):
-    def __init__(self, conn: sqlite3.Connection, paths: Paths, startup_tasks: bool = True):
+    def __init__(self, conn: sqlite3.Connection, paths: Paths, startup_tasks: bool = True, selftest: bool = False):
         super().__init__(title=f"Kundedatabase – versjon {__version__}", theme="bootstrap-light")
         theme.setup(self)
         self.configure(background=theme.BG)
@@ -79,6 +79,8 @@ class MainWindow(tb.App):
         self.filter_dialog = None
         self._search_job: str | None = None
         self.settings = repo.get_settings(conn)
+        self.selftest = selftest
+        self.errors: list[str] = []  # selftest: errors in callbacks are collected instead of shown
 
         width = min(1440, self.winfo_screenwidth() - 40)
         height = min(880, self.winfo_screenheight() - 90)  # leave room for the Windows taskbar
@@ -99,7 +101,7 @@ class MainWindow(tb.App):
         box.grid(row=1, column=0, sticky="ew", padx=theme.GAP, pady=(theme.GAP, 0))
         self.selection_box = SelectionBox(box, on_change=self._quick_changed, on_more=self.open_filter_builder,
                                           on_save=self.save_selection, on_clear_kontroll=lambda: self.set_kontroll(None),
-                                          on_clear_all=self.clear_selection)
+                                          on_clear_all=self.clear_selection, on_check_hits=self.check_visible)
         self.selection_box.pack(fill="x")
         self._build_main()
         self.status_line = ttk.Label(self, text="", style="Muted.TLabel", background=theme.BG, padding=(theme.GAP + 4, 3))
@@ -113,7 +115,7 @@ class MainWindow(tb.App):
         gc.disable()
         self.after(GC_INTERVAL_MS, self._collect_garbage)
 
-        self.selection_box.build(self.lk)
+        self.selection_box.build(self.lk, [])
         self.data_changed()
         if self.customers:
             self.open_customer(self.visible[0].id if self.visible else self.customers[0].id, check=False)
@@ -187,7 +189,7 @@ class MainWindow(tb.App):
         m.add_separator()
         m.add_command(label="Åpne stort kart", command=self.show_big_map)
         m.add_command(label="Eksporter KML…", command=self.export_kml)
-        m.add_command(label="Rute i Google Maps (avkryssede)", command=self.route_in_google)
+        m.add_command(label="Planlegg rute (avkryssede)…", command=self.plan_route)
         menubar.add_cascade(label="Kart", menu=m)
 
         m = tk.Menu(menubar, tearoff=False)
@@ -196,7 +198,8 @@ class MainWindow(tb.App):
         m.add_command(label="Brukernavn…", command=self.ask_user_name)
         m.add_separator()
         m.add_command(label="Flytt region fra Firma til tagg…", command=lambda: self.region_move(auto=False))
-        m.add_command(label="Kart og Google-nøkkel…", command=self.open_settings)
+        m.add_command(label="Kart…", command=self.open_settings)
+        m.add_command(label="Ruteplanlegging…", command=self.route_settings)
         menubar.add_cascade(label="Innstillinger", menu=m)
 
         m = tk.Menu(menubar, tearoff=False)
@@ -242,6 +245,9 @@ class MainWindow(tb.App):
                                                                                   padx=(3, 0))
         ttk.Button(buttons, text="Eksporter avkryssede til Excel", command=lambda: self.export("checked")).grid(
             row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        self.route_button = ttk.Button(buttons, text="Planlegg rute", style="primary.Outline.TButton",
+                                       command=self.plan_route)
+        self.route_button.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(6, 0))
 
         card_panel = theme.panel(main, padding=0)
         card_panel.grid(row=0, column=1, sticky="nsew", padx=(theme.GAP, 0))
@@ -279,6 +285,9 @@ class MainWindow(tb.App):
         narrow = width < 1250
         self.toolbar.set_compact(narrow)
         self.selection_box.set_compact(narrow)
+        if width != getattr(self, "_fitted_width", None):  # only when the window width changes
+            self._fitted_width = width
+            self.selection_box.fit(width - 2 * theme.GAP - 2 * (theme.PAD + 4))
         if self.status_nav.compact != (height < 700):
             self.status_nav.set_compact(height < 700)
             self.apply_view()
@@ -359,12 +368,20 @@ class MainWindow(tb.App):
             self.current = select
         if self.current not in self.by_id and not (self.card.editing and self.card.is_new):
             self.current = None
-        self.selection_box.build(self.lk)
+        self.selection_box.build(self.lk, self._kommune_options())
         self.apply_view()
         if not self.card.editing:
             self._show_card()
         if self.kontroll_dialog is not None and self.kontroll_dialog.winfo_exists():
             self.kontroll_dialog.refresh()
+        self.map_panel.route_panel.customers_changed(self.by_id)
+
+    def _kommune_options(self) -> list[tuple[str, int]]:
+        """The municipalities the customers are in, for the Kommune quick criterion."""
+        from .. import kommuner
+
+        found = {k.nr: k for c in self.customers if (k := kommuner.lookup(c.kommunenr))}
+        return sorted(((k.label, int(k.nr)) for k in found.values()), key=lambda x: x[0].casefold())
 
     def _show_card(self) -> None:
         c = self.by_id.get(self.current) if self.current is not None else None
@@ -400,6 +417,7 @@ class MainWindow(tb.App):
 
     def _update_counts(self) -> None:
         n_checked = len(self.checked)
+        self.route_button.configure(text=f"Planlegg rute ({n_checked} avkryssede)" if n_checked else "Planlegg rute")
         self.counts.configure(text=f"{len(self.visible)} i utvalg · {n_checked} avkrysset")
         visible_ids = {c.id for c in self.visible}
         ticked = len(visible_ids & self.checked)
@@ -479,6 +497,7 @@ class MainWindow(tb.App):
         self.current = customer_id
         self._show_card()
         self.list.set_current(customer_id)
+        self.map_panel.route_panel.stops.redraw()
         self._update_position()
         self._update_map()
         if self._map_shown():
@@ -946,11 +965,7 @@ class MainWindow(tb.App):
         pins, missing, legend = map_export.build_pins(customers, self.lk)
         settings = repo.get_settings(self.conn)
         title = map_export.map_title(len(pins))
-        key = settings.get("google_maps_api_key", "").strip()
-        if key:
-            html = map_export.google_html(pins, missing, legend, key, title)
-        else:
-            html = map_export.leaflet_html(pins, missing, legend, settings.get("map_background", "kartverket"), title)
+        html = map_export.leaflet_html(pins, missing, legend, settings.get("map_source", ""), title)
         try:
             path = map_export.write_map_file(self.paths.export_dir, html)
         except OSError as exc:
@@ -980,16 +995,28 @@ class MainWindow(tb.App):
             "KML lagret", f"{len(pins)} kunde(r) lagret i\n{name}\n\nI Google My Maps (mymaps.google.com): lag et nytt "
                           "kart, trykk «Importer» i et lag og velg filen.", parent=self)
 
-    def route_in_google(self) -> None:
-        customers = [c for c in self.checked_customers() if c.has_coordinates]
-        if len(customers) < 2:
-            messagebox.showinfo("Rute i Google Maps", "Kryss av minst to kunder med koordinater. Ruten følger "
-                                "rekkefølgen i listen (maks 10 stopp).", parent=self)
+    def plan_route(self) -> None:
+        """Open the Rute tab with the ticked customers (those without coordinates are listed there)."""
+        customers = self.checked_customers()
+        if not customers:
+            messagebox.showinfo("Planlegg rute", "Kryss av kundene som skal være med på ruten først (f.eks. med "
+                                "«Kryss av treff» i Utvalg av kunder).", parent=self)
             return
-        url = route_url(customers)
-        webbrowser.open(url)  # type: ignore[arg-type]
-        extra = f" Bare de 10 første av {len(customers)} er med." if len(customers) > 10 else ""
-        self.set_status(f"Rute med {min(len(customers), 10)} stopp åpnet i Google Maps.{extra}")
+        if not self._map_shown():
+            self.toggle_map(True)
+        self.map_panel.ensure_view()
+        self.map_panel.show_route_tab()
+        self.map_panel.route_panel.start(customers)
+
+    def route_changed(self) -> None:
+        """Called by the route panel after it redraws (hook for later; nothing to update today)."""
+
+    def route_settings(self) -> None:
+        from .dialogs.route_settings_dialog import RouteSettingsDialog
+
+        if RouteSettingsDialog(self).show():
+            self.settings = repo.get_settings(self.conn)
+            self.set_status("Innstillingene for ruteplanlegging er lagret.")
 
     # --- Settings and lookups -----------------------------------------------------
 
@@ -998,6 +1025,7 @@ class MainWindow(tb.App):
 
         if SettingsDialog(self, self.conn).show():
             self.settings = repo.get_settings(self.conn)
+            self.map_panel.set_sources(self.settings.get("map_source"))
             self.set_status("Innstillinger lagret.")
 
     def ask_user_name(self, first_time: bool = False) -> None:
@@ -1121,6 +1149,12 @@ class MainWindow(tb.App):
     def destroy(self) -> None:
         """Stop the map threads and cancel pending timers (the map library schedules its own) before closing."""
         self.map_panel.stop()
+        self.unbind("<Configure>")
+        try:
+            # The map is gridded into a tab frame that isn't its parent; take it out before Tk tears things down.
+            self.map_panel.map_area.grid_forget()
+        except tk.TclError:
+            pass
         try:
             for job in self.tk.splitlist(self.tk.call("after", "info")):
                 self.tk.call("after", "cancel", job)  # not after_cancel: the widgets clean up their own commands
@@ -1131,6 +1165,9 @@ class MainWindow(tb.App):
     def report_callback_exception(self, exc, val, tb) -> None:
         """Unexpected errors: log them and tell the user, instead of failing silently (no console on Windows)."""
         logging.getLogger(__name__).error("Uventet feil", exc_info=(exc, val, tb))
+        if self.selftest:
+            self.errors.append(f"{exc.__name__}: {val}")
+            return
         messagebox.showerror(
             "Uventet feil",
             f"Det oppstod en uventet feil:\n{val}\n\nDetaljene er lagret i {self.paths.log_file}.", parent=self)

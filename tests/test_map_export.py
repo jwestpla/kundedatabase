@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 
 from kundedb import map_export
-from kundedb.map_export import NO_CATEGORY, build_pins, google_html, kml, leaflet_html, write_map_file
+from kundedb.map_export import NO_CATEGORY, build_pins, kml, leaflet_html, write_map_file
 from kundedb.models import Customer, Lookups, Status, TagCategory, TagValue
 
 EVIL = '</script><script>alert("x")</script> & <b>'
@@ -54,12 +54,12 @@ def test_leaflet_html_is_safe_and_complete():
     assert 'base["OpenStreetMap"].addTo(map)' in html
 
 
-def test_google_html_uses_key_and_same_data():
+def test_leaflet_uses_only_free_sources():
     pins, missing, legend = build_pins(CUSTOMERS, LK)
-    html = google_html(pins, missing, legend, api_key="AB&C")
-    assert "key=AB%26C" in html and "AdvancedMarkerElement" in html
-    assert "</script><script>alert" not in html
-    assert len(_data(html)["pins"]) == 4
+    html = leaflet_html(pins, missing, legend, "kartverket_grey")
+    assert 'base["Kartverket gråtone"].addTo(map)' in html
+    assert "cache.kartverket.no/v1/wmts/1.0.0/topograatone/default/webmercator/{z}/{y}/{x}.png" in html
+    assert "googleapis" not in html and "mt0.google" not in html
 
 
 def test_kml_is_valid_xml_with_styles():

@@ -101,8 +101,10 @@ for _name, _words in {
     "Eple": ("eple", "epler", "eplet", "eplene", "apple", "apples"),
     "Pære": ("pære", "pærer", "pæra", "pærene", "paere", "paerer", "pear", "pears"),
     "Plomme": ("plomme", "plommer", "plomma", "plommene", "plum", "plums"),
-    "Kirsebær": ("kirsebær", "kirsebaer", "morell", "moreller", "morellene", "søtkirsebær", "surkirsebær",
-                 "cherry", "cherries"),
+    "Kirsebær": ("kirsebær", "kirsebaer", "kirsebæra", "søtkirsebær", "sotkirsebaer", "cherry", "cherries"),
+    # Morell (sour cherry) is its own fruit, not Kirsebær
+    "Morell": ("morell", "moreller", "morellen", "morellene", "surkirsebær", "surkirsebaer", "sour cherry",
+               "sour cherries"),
 }.items():
     for _word in _words:
         _FRUIT_ALIASES[_word] = _name

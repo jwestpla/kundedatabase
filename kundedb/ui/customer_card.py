@@ -11,15 +11,13 @@ windows).
 from __future__ import annotations
 
 import tkinter as tk
-import webbrowser
 from dataclasses import replace
 from datetime import date
-from tkinter import messagebox, ttk
+from tkinter import ttk
 from typing import TYPE_CHECKING
 
 from .. import contacts, db, repo, validation
 from ..geocode import format_coordinates, outside_norway, parse_coordinates, parse_number
-from ..mailing import mailto_url
 from ..models import FIELD_LABELS, GEOCODE_SOURCES, Customer
 from . import theme
 from .widgets import ScrollFrame, copy_text, show_errors
@@ -151,7 +149,10 @@ class CustomerCard(tk.Frame):
         self._entry(s, "address", 0, L["address"])
         self._pair(s, ("postcode", "place"), 1, "Postnr / sted")
         self._pair(s, ("kommunenr", "gnr_bnr"), 2, "Kommunenr / gnr/bnr")
-        self._label(s, "Koordinater", 3)
+        self.kommune_label = ttk.Label(s, text="", style="Small.TLabel")
+        self.kommune_label.grid(row=3, column=1, sticky="w")
+        self.vars["kommunenr"].trace_add("write", lambda *_: self._show_kommune())
+        self._label(s, "Koordinater", 4)
         self.coords_read = tk.Frame(s, background=theme.PANEL)
         self.coords_read.columnconfigure(0, weight=1)
         ttk.Label(self.coords_read, textvariable=self.vars["coords_text"]).grid(row=0, column=0, sticky="w")
@@ -167,9 +168,9 @@ class CustomerCard(tk.Frame):
                    command=self.paste_coordinates).grid(row=0, column=2, padx=(2, 4))
         ttk.Button(self.coords_edit, text="Tøm", style="Small.TButton",
                    command=self.clear_coordinates).grid(row=0, column=3)
-        self.coords_read.grid(row=3, column=1, sticky="ew", pady=2)
+        self.coords_read.grid(row=4, column=1, sticky="ew", pady=2)
         self.geo_note = ttk.Label(s, text="", style="Small.TLabel", justify="left")
-        self.geo_note.grid(row=4, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        self.geo_note.grid(row=5, column=0, columnspan=2, sticky="w", pady=(2, 0))
         s.bind("<Configure>", lambda e: self.geo_note.configure(wraplength=max(e.width - 30, 150)), add="+")
 
         s = self.s_kontakt = self._section("Kontakt")
@@ -177,8 +178,9 @@ class CustomerCard(tk.Frame):
         ttk.Button(s, text="Kopier nr.", style="Small.TButton", command=self.copy_phone).grid(
             row=0, column=2, padx=(6, 0))
         self._entry(s, "email", 1, L["email"])
-        ttk.Button(s, text="Send e-post", style="Small.TButton", command=self.send_email).grid(
-            row=1, column=2, padx=(6, 0))
+        self.copy_email_button = ttk.Button(s, text="Kopier e-postadresse", style="Small.TButton",
+                                            command=self.copy_email)
+        self.copy_email_button.grid(row=1, column=2, padx=(6, 0))
         self._label(s, "Samtykke", 2)
         self.consent_read = _Field(s, self.vars["consent_text"])
         self.consent_read.entry.grid(row=2, column=1, columnspan=2, sticky="ew", pady=2)
@@ -335,6 +337,18 @@ class CustomerCard(tk.Frame):
         self._loading = False
         self._update_warnings()
 
+    def _show_kommune(self) -> None:
+        from .. import kommuner
+
+        nr = self.vars["kommunenr"].get().strip()
+        k = kommuner.lookup(nr)
+        text = f"Kommune: {k.label} ({k.fylke})" if k and k.label == k.name else (f"Kommune: {k.label}" if k else "")
+        if nr and k is None:
+            text = "Ukjent kommunenr"
+        elif k is not None and k.nr != nr.zfill(4):
+            text += f" – nr. {k.nr} i dag"
+        self.kommune_label.configure(text=text)
+
     def _show_coordinates(self, c: Customer) -> None:
         if c.has_coordinates:
             source = GEOCODE_SOURCES.get(c.geocode_source or "", "")
@@ -403,7 +417,7 @@ class CustomerCard(tk.Frame):
             self.status_combo.configure(values=[NO_STATUS, *(s.name for s in self.app.lk.statuses)])
             self.status_combo.grid(row=3, column=1, sticky="ew", pady=2)
             self.coords_read.grid_remove()
-            self.coords_edit.grid(row=3, column=1, sticky="w", pady=2)
+            self.coords_edit.grid(row=4, column=1, sticky="w", pady=2)
             self.consent_read.entry.grid_remove()
             self.consent_edit.grid(row=2, column=1, columnspan=2, sticky="w", pady=2)
             self.notes.configure(state="normal", highlightbackground=theme.BORDER, background=theme.PANEL)
@@ -636,9 +650,13 @@ class CustomerCard(tk.Frame):
         else:
             self.app.set_status("Kunden har ikke mobilnummer.")
 
-    def send_email(self) -> None:
-        url = mailto_url(Customer(email=self.vars["email"].get()))
-        if url is None:
-            messagebox.showinfo("Send e-post", "Kunden har ikke e-postadresse.", parent=self)
+    def copy_email(self) -> None:
+        address = self.vars["email"].get().strip()
+        if not address:
+            self.app.set_status("Kunden har ikke e-postadresse.")
             return
-        webbrowser.open(url)
+        copy_text(self, address)
+        self.app.set_status(f"Kopiert: {address}")
+        self.copy_email_button.configure(text="Kopiert ✓")
+        self.after(1500, lambda: self.copy_email_button.winfo_exists()
+                   and self.copy_email_button.configure(text="Kopier e-postadresse"))
