@@ -237,6 +237,41 @@ class EditDialog(tk.Toplevel):
         raise NotImplementedError
 
 
+def focus_path(widget: tk.Misc) -> str:
+    """Tcl path of the widget with keyboard focus ('' if none)."""
+    try:
+        return str(widget.tk.call("focus"))
+    except tk.TclError:
+        return ""
+
+
+def focus_widget(widget: tk.Misc) -> tk.Misc | None:
+    """The widget with keyboard focus, or None. Unlike focus_get(), no KeyError when the focus is in a widget Tk
+    made itself, such as the list of an open combobox ('….popdown.f.l')."""
+    path = focus_path(widget)
+    if not path:
+        return None
+    try:
+        return widget.nametowidget(path)
+    except KeyError:
+        return None
+
+
+def widget_at(widget: tk.Misc, x_root: int, y_root: int) -> tk.Misc | None:
+    """The widget under a screen point, or None – also when it is a Tk-internal one (open combobox list), where
+    winfo_containing() raises KeyError."""
+    try:
+        path = str(widget.tk.call("winfo", "containing", "-displayof", widget._w, x_root, y_root))
+    except tk.TclError:
+        return None
+    if not path:
+        return None
+    try:
+        return widget.nametowidget(path)
+    except KeyError:
+        return None
+
+
 class ScrollFrame(ttk.Frame):
     """A vertically scrolling frame: put children in `.inner`. The mouse wheel scrolls it (see bind_wheel)."""
 
@@ -278,7 +313,7 @@ def bind_wheel(root: tk.Misc) -> None:
     Widgets that scroll themselves (Text, Treeview, …) are left alone."""
 
     def handler(event) -> None:
-        widget = root.winfo_containing(event.x_root, event.y_root)
+        widget = widget_at(root, event.x_root, event.y_root)
         if widget is None or widget.winfo_class() in _NATIVE_WHEEL:
             return
         while widget is not None:
@@ -333,7 +368,7 @@ class PlaceholderEntry(ttk.Entry):
             return
         self._busy = True
         value = self._real.get()
-        if value or self.focus_get() is self:
+        if value or focus_path(self) == str(self):
             self._hint = False
             self.configure(foreground=theme.TEXT)
             self._shown.set(value)

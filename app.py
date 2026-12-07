@@ -266,6 +266,28 @@ def _selftest_window_extra(t: _Selftest, window) -> None:
         raise RuntimeError("Rutepanelet fant ikke raskeste rekkefølge")
     t.line(f"rutepanel: {len(panel.plan.stops)} stopp – {panel.totals.cget('text')}")
 
+    # An open combobox list has focus in a widget tkinter doesn't know ('….popdown.f.l'); focus_get() and
+    # winfo_containing() raise KeyError there (seen on Windows in v0.2/v0.3.0). Redraws, keys and the wheel
+    # handler must cope.
+    t.step("åpen nedtrekksliste")
+    from kundedb.ui.widgets import focus_path, widget_at
+
+    combo = window.toolbar.sort
+    window.tk.call("ttk::combobox::Post", combo)
+    try:
+        window.update()
+        listbox = f"{combo}.popdown.f.l"
+        window.list.redraw()
+        window._focus_class()
+        window._layout()
+        x = int(window.tk.call("winfo", "rootx", listbox)) + 5
+        y = int(window.tk.call("winfo", "rooty", listbox)) + 5
+        widget_at(window, x, y)
+        t.line(f"fokus i {focus_path(window) or '(ingen)'}")
+    finally:
+        window.tk.call("ttk::combobox::Unpost", combo)
+    window.update()
+
 
 def geo_network_test() -> int:
     """Reach Kartverket over HTTPS with a public test address (needs internet; not part of --selftest)."""

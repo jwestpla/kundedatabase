@@ -12,7 +12,7 @@ from typing import Callable
 
 from ..models import Customer, Lookups
 from . import theme
-from .widgets import truncate
+from .widgets import focus_path, truncate
 
 CHECK_X = 12        # left edge of the checkbox
 CHECK_SIZE = 16
@@ -139,7 +139,7 @@ class CustomerList(tk.Frame):
         c.create_line(0, y + h - 1, width, y + h - 1, fill="#EEF0EC")
         if selected:
             c.create_rectangle(0, y, 4, y + h, fill=theme.ACCENT, outline="")
-            if self.canvas.focus_get() is self.canvas:
+            if focus_path(self.canvas) == str(self.canvas):
                 c.create_rectangle(1, y + 1, width - 2, y + h - 2, outline="#B9D3C1")
         # checkbox
         cy = y + h // 2

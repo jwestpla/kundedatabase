@@ -40,7 +40,7 @@ from .map_panel import MapPanel
 from .selection_box import SelectionBox
 from .status_nav import StatusNav
 from .toolbar import Toolbar
-from .widgets import bind_wheel, copy_text, open_path, show_errors
+from .widgets import bind_wheel, copy_text, focus_path, focus_widget, open_path, show_errors
 
 SEARCH_DEBOUNCE_MS = 200
 GC_INTERVAL_MS = 5000
@@ -330,7 +330,9 @@ class MainWindow(tb.App):
         self.bind("<space>", self._space)
 
     def _focus_class(self) -> str:
-        w = self.focus_get()
+        if ".popdown" in focus_path(self):
+            return "TCombobox"  # an open combobox list: keys belong to it
+        w = focus_widget(self)
         return w.winfo_class() if w is not None else ""
 
     def _escape(self, _e=None):
@@ -1168,9 +1170,18 @@ class MainWindow(tb.App):
         if self.selftest:
             self.errors.append(f"{exc.__name__}: {val}")
             return
-        messagebox.showerror(
-            "Uventet feil",
-            f"Det oppstod en uventet feil:\n{val}\n\nDetaljene er lagret i {self.paths.log_file}.", parent=self)
+        key = (exc.__name__, str(val))
+        shown = self.__dict__.setdefault("_errors_shown", set())
+        if key in shown or getattr(self, "_showing_error", False):
+            return  # the same error again (e.g. on every redraw): logged, not shown again
+        shown.add(key)
+        self._showing_error = True
+        try:
+            messagebox.showerror(
+                "Uventet feil",
+                f"Det oppstod en uventet feil:\n{val}\n\nDetaljene er lagret i {self.paths.log_file}.", parent=self)
+        finally:
+            self._showing_error = False
 
     def _show_keys(self) -> None:
         mod = "Cmd" if sys.platform == "darwin" else "Ctrl"

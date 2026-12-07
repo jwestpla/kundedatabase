@@ -5,6 +5,11 @@ Gjødselplan (github.com/jwestpla/gjodselplan, local copy ~/Documents/gjodselpla
 shared. UI in Norwegian bokmål; code, comments and identifiers in English.
 
 ## Status
+- v0.3.1 (2026-12-07): fix for `KeyError: 'popdown'` (Windows, v0.2 and the v0.3.0 CI self-test): with an open
+  combobox list, focus/pointer are in a Tk-internal widget, and tkinter's focus_get()/winfo_containing() raise.
+  Use ui/widgets.focus_path/focus_widget/widget_at instead – never focus_get()/winfo_containing(). The self-test
+  opens a combobox list to cover it. Each distinct unexpected error is shown once per session (all logged).
+  The v0.3.0 tag exists but its build failed (no release); 0.3.1 is the first v0.3 release.
 - v0.3.0 (2026-12-06): route planning (Rute tab), Kommune field, free map sources (Kartverket topo/gråtone, OSM)
   with fallback, Morell as its own fruit, "Kopier e-postadresse" (mailto removed), Google Maps API-key map removed
   (no billed APIs anywhere), self-test watchdog. Schema 5. Approved 2026-12-06 with: Morell ≠ Kirsebær; no billing
