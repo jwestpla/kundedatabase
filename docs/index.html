@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kundedatabase</title>
-<meta name="description" content="Last ned Kundedatabase for Windows – kunderegister for landbruksrådgiving med Excel-import, utvalg, koordinater og kart.">
+<meta name="description" content="Last ned Kundedatabase for Windows og Mac – kunderegister for landbruksrådgiving med Excel-import, utvalg, koordinater og kart.">
 <style>
   :root {
     --bg: #f7f6f2;
@@ -41,6 +41,7 @@
   }
   main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
   h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+  h3 { font-size: 1.1rem; margin: 24px 0 8px; }
   h2 { font-size: 1.3rem; margin: 40px 0 12px; }
   p { margin: 0 0 12px; }
   .lead { color: var(--muted); font-size: 1.1rem; }
@@ -62,6 +63,8 @@
     border-radius: 10px;
   }
   .download:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .platform + .platform { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border); }
+  .card .small { margin-bottom: 0; }
   .small { color: var(--muted); font-size: 0.95rem; margin-top: 10px; }
   ol.steps { padding-left: 0; list-style: none; counter-reset: step; margin: 0; }
   ol.steps > li {
@@ -113,11 +116,20 @@
     som PDF, se kundene på kart og planlegg dagens rute.</p>
 
   <div class="card">
-    <a class="download" href="https://github.com/jwestpla/kundedatabase/releases/latest/download/Kundedatabase-windows.zip">Last ned for Windows</a>
-    <p class="small">Nyeste versjon, zip-fil. Krever Windows 10 eller 11. Du trenger ikke installere noe annet.</p>
+    <div class="platform">
+      <a class="download" href="https://github.com/jwestpla/kundedatabase/releases/latest/download/Kundedatabase-windows.zip">Last ned for Windows</a>
+      <p class="small">Krever Windows 10 eller 11. <a href="#windows">Slik gjør du det på Windows</a></p>
+    </div>
+    <div class="platform">
+      <a class="download" href="https://github.com/jwestpla/kundedatabase/releases/latest/download/Kundedatabase-mac.zip">Last ned for Mac</a>
+      <p class="small">For Mac med Apple-brikke (M1 eller nyere). <a href="#mac">Slik gjør du det på Mac</a><br>
+        Eldre Mac med Intel-prosessor? <a href="https://github.com/jwestpla/kundedatabase/releases/latest/download/Kundedatabase-mac-intel.zip">Last ned Intel-versjonen</a>.
+        Er du usikker, velger du Apple-menyen → <span class="ui">Om denne maskinen</span>: der står det enten «Brikke Apple M…» eller «Prosessor … Intel».</p>
+    </div>
+    <p class="small">Nyeste versjon, zip-fil. Du trenger ikke installere noe annet.</p>
   </div>
 
-  <h2>Slik kommer du i gang</h2>
+  <h2 id="windows">Slik kommer du i gang på Windows</h2>
   <ol class="steps">
     <li><strong>Last ned zip-filen</strong> med knappen over. Hvis nettleseren sier at filen sjelden lastes ned,
       klikker du på <span class="ui">…</span> ved siden av filen og velger <span class="ui">Behold</span>.</li>
@@ -129,7 +141,7 @@
       se under.</li>
   </ol>
 
-  <h2>Hvis Windows sier «Windows beskyttet PC-en din»</h2>
+  <h3>Hvis Windows sier «Windows beskyttet PC-en din»</h3>
   <p>Programmet er nytt og ikke signert hos Microsoft, så Windows SmartScreen kan stoppe det første gang.
     Det betyr ikke at noe er galt med filen.</p>
   <ol>
@@ -137,6 +149,27 @@
     <li>Klikk på knappen <span class="ui">Kjør likevel</span> som dukker opp nederst.</li>
   </ol>
   <p>Du får bare spørsmålet første gang.</p>
+
+  <h2 id="mac">Slik kommer du i gang på Mac</h2>
+  <ol class="steps">
+    <li><strong>Last ned zip-filen</strong> med Mac-knappen over.</li>
+    <li><strong>Pakk ut og flytt programmet.</strong> Åpne mappen <em>Nedlastinger</em>. Ligger zip-filen der, dobbeltklikker
+      du på den (Safari pakker den ofte ut selv). Dra <code>Kundedatabase</code> til mappen <em>Programmer</em>.</li>
+    <li><strong>Start programmet.</strong> Dobbeltklikk på <code>Kundedatabase</code>. Første gang stopper macOS det –
+      se under.</li>
+  </ol>
+
+  <h3>Når macOS stopper programmet første gang</h3>
+  <p>Programmet er ikke signert hos Apple, så macOS sier at det ikke kan kontrolleres for skadelig programvare.
+    Det betyr ikke at noe er galt med filen.</p>
+  <ol>
+    <li>Klikk på <span class="ui">Ferdig</span> i advarselen (ikke «Flytt til papirkurven»).</li>
+    <li>Åpne <span class="ui">Systeminnstillinger</span> → <span class="ui">Personvern og sikkerhet</span> og bla ned til
+      <em>Sikkerhet</em>.</li>
+    <li>Klikk på <span class="ui">Åpne likevel</span> ved siden av teksten om Kundedatabase, og bekreft med
+      <span class="ui">Åpne likevel</span> og passordet ditt (eller Touch ID).</li>
+  </ol>
+  <p>Du trenger bare å gjøre dette første gang for hver versjon.</p>
 
   <h2>Importere kundelisten fra Excel</h2>
   <ol>
@@ -155,7 +188,8 @@
   <h2>Det viktigste i programmet</h2>
   <ul>
     <li><strong>Kundekortet</strong> i midten viser alt om kunden. Trykk <span class="ui">Rediger (F2)</span> for å
-      endre, og <span class="ui">Lagre</span> (Ctrl+S) når du er ferdig.</li>
+      endre, og <span class="ui">Lagre</span> (Ctrl+S, på Mac Cmd+S) når du er ferdig. På
+      mange Mac-tastaturer må du holde <span class="ui">fn</span> nede for F-tastene.</li>
     <li><strong>Status og utvalg:</strong> klikk på en status til venstre, eller velg region, frukt eller annen tagg i
       «Utvalg av kunder». <span class="ui">Flere kriterier…</span> gir alle mulighetene, og utvalg kan lagres.</li>
     <li><strong>Avkryssing:</strong> kryss av kunder i listen for å <span class="ui">Kopiere e-post</span> (til Bcc –
@@ -170,8 +204,8 @@
   </ul>
 
   <h2>Hvor lagres dataene?</h2>
-  <p>Kundedataene lagres bare på din egen PC, i mappen <code>%APPDATA%\Kundedatabase</code>. Du finner den raskt
-    via <span class="ui">Fil</span> → <span class="ui">Åpne datamappen</span>. Programmet tar en sikkerhetskopi
+  <p>Kundedataene lagres bare på din egen maskin: i mappen <code>%APPDATA%\Kundedatabase</code> på Windows og
+    <code>~/Library/Application Support/Kundedatabase</code> på Mac. Du finner den raskt via <span class="ui">Fil</span> → <span class="ui">Åpne datamappen</span>. Programmet tar en sikkerhetskopi
     ved hver oppstart og før hver import, og du kan ta en selv og gjenopprette fra menyen <span class="ui">Fil</span>.</p>
   <div class="note">Når du henter koordinater, sendes bare adressefeltene (adresse, postnummer, sted, kommunenr,
     gnr/bnr) til Kartverket – aldri navn, telefon eller e-post. Kartet i programmet henter kartbilder fra Kartverket
@@ -179,16 +213,20 @@
     koordinatene til stoppene til OpenRouteService.</div>
 
   <h2>Ny versjon</h2>
-  <p>Last ned og pakk ut på nytt, og start programmet fra den nye mappen. Kundene ligger i datamappen og blir med
+  <p>Last ned og pakk ut på nytt, og start programmet fra den nye mappen. På Mac avslutter du programmet, drar den nye
+    versjonen til <em>Programmer</em> og velger <span class="ui">Erstatt</span>. Kundene ligger i datamappen og blir med
     videre. Versjonen står øverst i programvinduet.</p>
   <p>Nye versjoner kan gjøre om databasen første gang de starter (0.2: Kategori blir status og Frukt blir tagger;
-    0.3: ruteplanlegging). Før det lagres en kopi i <code>%APPDATA%\Kundedatabase\backups</code> med
-    <code>for_v4</code> eller <code>for_v5</code> i navnet. Vil du være ekstra trygg, kopierer du hele mappen
-    <code>%APPDATA%\Kundedatabase</code> et annet sted før du starter den nye versjonen.</p>
+    0.3: ruteplanlegging). Før det lagres en kopi i mappen <code>backups</code> i datamappen, med
+    <code>for_v4</code> eller <code>for_v5</code> i navnet. Vil du være ekstra trygg, kopierer du hele datamappen
+    et annet sted før du starter den nye versjonen.</p>
 
   <h2>Fjerne programmet</h2>
-  <p>Slett mappen <em>Kundedatabase</em> du pakket ut. Vil du også fjerne kundedataene, sletter du mappen
+  <p>På Windows sletter du mappen <em>Kundedatabase</em> du pakket ut. Vil du også fjerne kundedataene, sletter du mappen
     <code>%APPDATA%\Kundedatabase</code> (lim inn i adressefeltet i Utforsker).</p>
+  <p>På Mac flytter du <em>Kundedatabase</em> fra <em>Programmer</em> til papirkurven. Kundedataene ligger i
+    <code>~/Library/Application Support/Kundedatabase</code> (i Finder: <span class="ui">Gå</span> →
+    <span class="ui">Gå til mappe…</span>, og lim inn).</p>
 
   <footer>Kundedatabase · <a href="https://github.com/jwestpla/kundedatabase">kildekode på GitHub</a></footer>
 </main>

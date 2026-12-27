@@ -111,6 +111,8 @@ class MainWindow(tb.App):
         self._bind_keys()
         bind_wheel(self)
         self.protocol("WM_DELETE_WINDOW", self.quit_app)
+        if sys.platform == "darwin":
+            self.createcommand("::tk::mac::Quit", self.quit_app)  # Cmd+Q: ask about unsaved changes, close properly
         self.bind("<Configure>", self._on_resize, add="+")
         gc.disable()
         self.after(GC_INTERVAL_MS, self._collect_garbage)
