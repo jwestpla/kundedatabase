@@ -5,6 +5,10 @@ Gjødselplan (github.com/jwestpla/gjodselplan, local copy ~/Documents/gjodselpla
 shared. UI in Norwegian bokmål; code, comments and identifiers in English.
 
 ## Status
+- v0.3.2 (2026-12-27): Mac download. Workflow "Bygg" (build.yml, was windows-build.yml) builds Windows + Mac
+  (arm64 and Intel) for PRs, manual runs and v* tags; the release job needs all builds, because the page links to
+  releases/latest/download/<fixed name>. build_mac.sh → Kundedatabase.app, zipped with ditto. Unsigned (ad hoc):
+  users go through Personvern og sikkerhet → Åpne likevel. Cmd+Q goes to quit_app (::tk::mac::Quit).
 - v0.3.1 (2026-12-07): fix for `KeyError: 'popdown'` (Windows, v0.2 and the v0.3.0 CI self-test): with an open
   combobox list, focus/pointer are in a Tk-internal widget, and tkinter's focus_get()/winfo_containing() raise.
   Use ui/widgets.focus_path/focus_widget/widget_at instead – never focus_get()/winfo_containing(). The self-test
@@ -19,7 +23,7 @@ shared. UI in Norwegian bokmål; code, comments and identifiers in English.
   saved selections in the DB, backup/restore, and an embedded map. Schema 4.
 - v0.1.0: import, CRUD, ☑ selection, criteria, geocoding, Google Maps, selection map + KML, Excel export, Frukt.
 - Sharing: public repo jwestpla/kundedatabase. Download page docs/index.html on GitHub Pages (main, /docs).
-  Pushing a v* tag runs Windows-bygg and publishes a Release with Kundedatabase-windows.zip (fixed asset name).
+  Pushing a v* tag runs Bygg and publishes a Release with Kundedatabase-windows/-mac/-mac-intel.zip (fixed asset names).
   The tag must match kundedb.__version__.
 - The user's real data: `data/` (28 customers, schema 3 when v0.2 was built) AND a packaged install in
   %APPDATA%\Kundedatabase. Both migrate on the first v0.2 start (backup `*_for_v4.db` first). Never run the app on

@@ -23,25 +23,27 @@ Andre kommandoer:
 .venv/bin/python tools/make_sample_xlsx.py    # lag sample/kunder_test.xlsx med OPPDIKTEDE kunder
 ```
 
-## Nedlasting for Windows
+## Nedlasting for Windows og Mac
 
-Brukerne laster ned programmet fra nedlastingssiden **<https://jwestpla.github.io/kundedatabase/>**. Knappen der
-peker alltid til nyeste versjon (`releases/latest/download/Kundedatabase-windows.zip`). Siden er `docs/index.html`
-og vises med GitHub Pages (Settings → Pages → branch `main`, mappe `/docs`).
+Brukerne laster ned programmet fra nedlastingssiden **<https://jwestpla.github.io/kundedatabase/>**. Knappene der
+peker alltid til nyeste versjon (`releases/latest/download/…`): `Kundedatabase-windows.zip`, `Kundedatabase-mac.zip`
+(Apple-brikke) og `Kundedatabase-mac-intel.zip`. Siden er `docs/index.html` og vises med GitHub Pages (Settings → Pages → branch `main`, mappe `/docs`).
 
 ### Publisere en ny versjon
 
-1. Sett versjonen i `kundedb/__init__.py` (f.eks. `0.3.1`), commit og push.
-2. `git tag v0.3.1 && git push origin v0.3.1`
-3. Arbeidsflyten **Windows-bygg** (`.github/workflows/windows-build.yml`) gjør resten:
+1. Sett versjonen i `kundedb/__init__.py` (f.eks. `0.3.2`), commit og push.
+2. `git tag v0.3.2 && git push origin v0.3.2`
+3. Arbeidsflyten **Bygg** (`.github/workflows/build.yml`) gjør resten, for Windows og begge Mac-typene:
    - kjører testene og bygger med PyInstaller;
    - pakker ut zip-filen og kjører `--selftest` uten Python på PATH, to ganger;
-   - publiserer en GitHub-release med `Kundedatabase-windows.zip` og teksten i `.github/release-notes.md`.
+   - publiserer en GitHub-release med de tre zip-filene og teksten i `.github/release-notes.md`. Feiler ett av byggene,
+     publiseres ingenting, så knappene på nedlastingssiden alltid virker.
 
    Den stopper hvis taggen og `__version__` ikke stemmer.
 
-Vil du bare prøvebygge, kan du kjøre **Windows-bygg** fra fanen Actions (*Run workflow*). Da legges zip-filen ved
-kjøringen, uten at noe publiseres. På en Windows-PC kan du også kjøre `build_windows.bat` lokalt.
+Vil du bare prøvebygge, kan du kjøre **Bygg** fra fanen Actions (*Run workflow*). Da legges zip-filene ved
+kjøringen, uten at noe publiseres. Det samme skjer for hver pull request. Lokalt kan du kjøre `build_windows.bat` på en
+Windows-PC og `./build_mac.sh` på en Mac (bygger for prosessortypen til Python-en som brukes).
 
 Om bygget:
 
@@ -49,6 +51,8 @@ Om bygget:
   alarm.
 - Exe-filen er ikke signert, så Windows SmartScreen spør første gang («Mer info» → «Kjør likevel»).
   Nedlastingssiden forklarer dette.
+- Mac-programmet er heller ikke signert av en registrert Apple-utvikler (det krever et betalt Apple-medlemskap), så
+  macOS stopper det første gang («Systeminnstillinger → Personvern og sikkerhet → Åpne likevel»).
 
 ## Oppgradere fra versjon 0.1
 
@@ -248,6 +252,7 @@ Kundedataene er personopplysninger. Slik er det ordnet:
 - Alt programmet lagrer, ligger i datamappen:
   - `data/` når programmet kjøres fra kildekoden;
   - `%APPDATA%\Kundedatabase` i Windows-versjonen;
+  - `~/Library/Application Support/Kundedatabase` i Mac-versjonen;
   - en annen mappe hvis miljøvariabelen `KUNDEDB_DATA` peker dit.
 - Datamappen, `*.db`, `*.xlsx`, `*.kml` og kartfilene er utelatt fra git. Legg aldri ekte kundedata i repoet.
   Bruk `tools/make_sample_xlsx.py` for testdata.
